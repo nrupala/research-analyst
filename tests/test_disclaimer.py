@@ -28,11 +28,13 @@ from research_analyst.disclaimer import (
 
 
 def test_disclaimer_constants():
+    """Verify the disclaimer constants (short, full, version) are present and are strings."""
     assert DISCLAIMER_SHORT and isinstance(DISCLAIMER_SHORT, str)
     assert DISCLAIMER_FULL and isinstance(DISCLAIMER_FULL, str)
     assert DISCLAIMER_VERSION and isinstance(DISCLAIMER_VERSION, str)
 
 def test_render_footer():
+    """Verify the footer renderer includes the informational-purposes wording in text, markdown, and HTML forms, and rejects an unknown format."""
     text = render_footer("text")
     assert "informational purposes only" in text.lower()
 

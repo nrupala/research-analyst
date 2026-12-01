@@ -26,6 +26,7 @@ self.addEventListener("message", function (e) {
     self.postMessage({ id: id, html: html, parseTimeMs: Math.round((performance.now() - start) * 100) / 100 });
 });
 
+/** Convert report markdown to HTML for the worker-served page: escape HTML, render code fences (Mermaid and Python blocks get their special wrappers), headings, emphasis, inline code, and tables. */
 function mdToHTML(md) {
     var h = md;
     h = h.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

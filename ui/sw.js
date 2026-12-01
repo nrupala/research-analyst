@@ -79,6 +79,7 @@ self.addEventListener("fetch", function (event) {
     event.respondWith(fetch(event.request));
 });
 
+/** Serve a request cache-first: return the cached response when present, otherwise fetch, cache successful responses, and answer 503 Offline when the network fails. */
 function cacheFirst(req, name) {
     return caches.match(req).then(function (cached) {
         if (cached) return cached;
@@ -89,6 +90,7 @@ function cacheFirst(req, name) {
     });
 }
 
+/** Serve the cached response immediately while refreshing it from the network in the background; fall back to the network result, then a 503 Offline, when nothing is cached. */
 function staleRevalidate(req, name) {
     return caches.open(name).then(function (cache) {
         return cache.match(req).then(function (cached) {
@@ -101,6 +103,7 @@ function staleRevalidate(req, name) {
     });
 }
 
+/** Serve an API data request network-first, caching successful responses under a key derived from ticker, report type, and timeframe (bounded cache); on network failure, serve the cached copy or a 503 offline JSON error. */
 function networkFirstData(req) {
     return caches.open(DATA_CACHE).then(function (cache) {
         return req.clone().text().then(function (body) {

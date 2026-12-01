@@ -23,17 +23,20 @@
 // not grant, and the backend's status (including its 401 auth verdicts)
 // passes through untouched.
 const DEFAULT_ALLOWED_ORIGINS = 'https://ra.aimlds.org,https://ra.devinfo.dev,https://aimlds.org,https://devinfo.dev';
+/** Return the request's Origin when it appears in the allowed-origins list (env override or the default), otherwise null. */
 function allowedOrigin(request, env) {
     var origin = request.headers.get('Origin') || '';
     var allowed = ((env && env.ALLOWED_ORIGINS) || DEFAULT_ALLOWED_ORIGINS).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
     return origin && allowed.indexOf(origin) !== -1 ? origin : null;
 }
+/** Build the CORS response headers, adding the allow-origin header only for an allowed origin. */
 function corsHeaders(request, env) {
     var h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-RA-Key', 'Access-Control-Expose-Headers': 'X-Provider, X-Model', 'Vary': 'Origin' };
     var origin = allowedOrigin(request, env);
     if (origin) h['Access-Control-Allow-Origin'] = origin;
     return h;
 }
+/** Build a JSON response with the given status, merging the CORS headers and any extra headers. */
 function json(request, env, body, status=200, extra={}) { return new Response(JSON.stringify(body), { status, headers: {'Content-Type':'application/json', ...corsHeaders(request, env), ...extra} }); }
 
 const SYSTEM_PROMPT = `You are Research Analyst, an institutional-grade equity and ETF research agent.

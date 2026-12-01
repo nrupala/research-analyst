@@ -51,6 +51,7 @@ C_NAVY, C_GREEN, C_RED, C_VIOLET = C["navy"], C["green"], C["red"], C["violet"]
 
 
 def _financials(n: int = 3) -> list[FinancialStatement]:
+    """Build n yearly financial-statement fixtures with growing revenue, profit, and EPS."""
     fs = []
     for i in range(n):
         fs.append(
@@ -74,6 +75,7 @@ def _financials(n: int = 3) -> list[FinancialStatement]:
 
 
 def _load_svg(visual):
+    """Assert a visual is an SVG visual and return its content."""
     assert visual is not None
     assert visual.visual_type == "svg"
     return visual.content
@@ -85,6 +87,7 @@ def _load_svg(visual):
 
 
 def test_financial_trends_renders_svg():
+    """Verify the financial-trends visual renders fluid SVG with its title and the navy revenue bars."""
     svg = _load_svg(VisualEngine.svg_financial_trends(_financials(), "AAPL"))
     assert svg.startswith("<svg")
     assert "Margin Trends" in svg  # title present (ampersand is SVG-escaped)
@@ -93,6 +96,7 @@ def test_financial_trends_renders_svg():
 
 
 def test_scenario_valuation_uses_palette_and_em_dash():
+    """Verify the scenario-valuation chart uses the palette and an en-dash in range labels, not a hyphen."""
     v = ValuationRange(
         ticker="AAPL",
         current_price=100.0,
@@ -120,6 +124,7 @@ def test_scenario_valuation_uses_palette_and_em_dash():
 
 
 def test_peer_comparison_uses_palette():
+    """Verify the peer-comparison chart uses the institutional palette (green, navy, violet)."""
     from research_analyst.models import Competitor
 
     peers = [
@@ -140,6 +145,7 @@ def test_peer_comparison_uses_palette():
 
 
 def test_risk_heatmap_uses_palette():
+    """Verify the risk heatmap colours a high-probability critical risk red and carries the matrix title."""
     risks = [
         StructuredRisk(title="Regulatory", description="", category="regulatory",
                        probability="High (>50%)", impact="Critical",
@@ -160,12 +166,14 @@ def test_risk_heatmap_uses_palette():
 
 
 def test_financial_summary_table_right_aligns_numerics():
+    """Verify the financial-summary table left-aligns the metric column and right-aligns numeric columns."""
     vis = VisualEngine.table_financial_summary(_financials(), "USD")
     assert "|:-------|" in vis.content  # metric column left-aligned
     assert "-------:|" in vis.content  # numeric columns right-aligned
 
 
 def test_key_metrics_table_right_aligns_values():
+    """Verify the key-metrics table right-aligns its value column."""
     profile = CompanyProfile(
         ticker="AAPL", name="Apple Inc.", sector="Technology", industry="Consumer Electronics",
         currency="USD", security_type=SecurityType.EQUITY, description="",
@@ -180,6 +188,7 @@ def test_key_metrics_table_right_aligns_values():
 
 
 def _comparative_report_min():
+    """Build a minimal comparative-report fixture with one valuation dimension and one metric."""
     from research_analyst.comparative import (
         ComparativeReport,
         DimensionComparison,
@@ -207,6 +216,7 @@ def _comparative_report_min():
 
 
 def test_compare_html_wraps_tables_fluid():
+    """Verify comparative HTML wraps tables in a fluid scroll container with a narrow-screen media query for horizontal panning."""
     from research_analyst.reports.comparative_renderer import render_html
 
     report = _comparative_report_min()

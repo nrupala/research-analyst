@@ -241,6 +241,7 @@ class StooqProvider:
     """Async facade over Stooq's free EOD CSV download (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create a Stooq provider rooted at the given base URL or the configured Stooq endpoint."""
         self._base_url = (base_url or settings.market.stooq_base_url).rstrip("/")
 
     async def get_daily_history(self, ticker: str) -> StooqHistory | None:

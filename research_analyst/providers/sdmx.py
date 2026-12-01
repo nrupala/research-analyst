@@ -167,6 +167,7 @@ class SdmxClient:
     """Minimal SDMX 2.1 REST client for latest-value fetches."""
 
     def __init__(self, base_url: str, *, format_param: bool) -> None:
+        """Create a low-level SDMX client for a base URL; format_param selects whether the JSON format is requested as a query parameter."""
         self._base_url = base_url.rstrip("/")
         self._format_param = format_param
 
@@ -208,6 +209,7 @@ class EcbProvider:
     """Async facade over the ECB Data Portal SDMX API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create an ECB provider over an SDMX client rooted at the configured ECB endpoint, requesting format as a query parameter."""
         self._client = SdmxClient(
             base_url or settings.market.ecb_base_url, format_param=True
         )
@@ -266,6 +268,7 @@ class BundesbankProvider:
     """Async facade over the Bundesbank SDMX web service (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create a Bundesbank provider over an SDMX client rooted at the configured Bundesbank endpoint, without the format query parameter."""
         self._client = SdmxClient(
             base_url or settings.market.bundesbank_base_url, format_param=False
         )
@@ -343,9 +346,11 @@ class EurostatProvider:
     """
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create a Eurostat provider rooted at the given base URL or the configured Eurostat endpoint."""
         self._base_url = (base_url or settings.market.eurostat_base_url).rstrip("/")
 
     def _dataset_url(self, dataset: str, params: dict[str, str]) -> str:
+        """Build a Eurostat dataset URL with the given query parameters."""
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return f"{self._base_url}/statistics/1.0/data/{dataset}?{query}"
 

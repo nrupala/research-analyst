@@ -35,6 +35,7 @@ from research_analyst.reports.renderer import ReportRenderer
 
 
 def _stmt(**kw) -> FinancialStatement:
+    """Build a capital-allocation statement fixture: negative-signed capex and buybacks, no dividends, 100B operating cash flow, 80B FCF."""
     base = dict(
         period="FY2025",
         capex=Decimal("-32100000000"),
@@ -48,6 +49,7 @@ def _stmt(**kw) -> FinancialStatement:
 
 
 def test_engine_populates_shareholder_yield_and_reinvestment_rate():
+    """Verify the engine computes shareholder yield (buybacks plus dividends over market cap) and reinvestment rate (capex over operating cash flow) from the fixture."""
     cap = FundamentalEngine._analyze_capital_allocation(
         _stmt(), ticker="META", market_cap=1_000_000_000_000.0
     )
@@ -59,6 +61,7 @@ def test_engine_populates_shareholder_yield_and_reinvestment_rate():
 
 
 def test_engine_yields_none_without_market_cap_or_ocf():
+    """Verify shareholder yield is None without a market cap and reinvestment rate is None without operating cash flow."""
     cap = FundamentalEngine._analyze_capital_allocation(_stmt())
     assert cap.shareholder_yield is None
     cap2 = FundamentalEngine._analyze_capital_allocation(_stmt(operating_cash_flow=None))
@@ -66,6 +69,7 @@ def test_engine_yields_none_without_market_cap_or_ocf():
 
 
 def test_narrative_renders_yield_sentences():
+    """Verify the FCF-deployment narrative renders the shareholder-yield and reinvestment-rate sentences with their percentages."""
     note = ReportRenderer._fcf_deployment_note(
         "META", "FY2025", "USD", 80_000_000_000.0,
         [("capital expenditure", 32_100_000_000.0, 0.45),

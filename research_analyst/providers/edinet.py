@@ -76,6 +76,7 @@ _CACHE_TTL_DAYS = 30
 
 
 def _dec(raw: str | None) -> Decimal | None:
+    """Parse a raw XBRL value into a Decimal, returning None for missing or unparseable input."""
     if raw is None:
         return None
     try:
@@ -85,6 +86,7 @@ def _dec(raw: str | None) -> Decimal | None:
 
 
 def _margin(part: Decimal | None, whole: Decimal | None) -> float | None:
+    """Compute part over whole as a float, returning None when either input is missing or the whole is zero."""
     if part is None or whole in (None, 0):
         return None
     return float(part) / float(whole)
@@ -192,6 +194,7 @@ _TREASURY_SHARE_CONCEPTS = (
 
 
 def _local(tag: str) -> str:
+    """Return an XML tag's local name, stripping any namespace prefix in Clark notation."""
     return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
 
@@ -199,6 +202,7 @@ class _Context:
     __slots__ = ("kind", "start", "end", "has_member")
 
     def __init__(self, kind: str, start: date | None, end: date, has_member: bool):
+        """Create an XBRL context descriptor: kind (instant or duration), period start and end dates, and whether the context carries a dimensional member."""
         self.kind = kind
         self.start = start
         self.end = end
@@ -206,6 +210,7 @@ class _Context:
 
 
 def _parse_date(raw: str | None) -> date | None:
+    """Parse an ISO date (first ten characters) from a raw XBRL value, returning None for missing or invalid input."""
     if not raw:
         return None
     try:
@@ -215,6 +220,7 @@ def _parse_date(raw: str | None) -> date | None:
 
 
 def _contexts(root: etree._Element) -> dict[str, _Context]:
+    """Index an XBRL document's contexts by id, recording each context's kind (instant or duration), period dates, and whether it has an explicit member."""
     out: dict[str, _Context] = {}
     for el in root.iter():
         if _local(el.tag) != "context":
@@ -259,6 +265,7 @@ def _pick(
     ctx_ids: frozenset[str],
     units: set[str] | frozenset[str] | None = None,
 ) -> Decimal | None:
+    """Pick the first fact matching one of the given concepts (in preference order) within the allowed context ids and units, or None."""
     for name in concepts:
         for (concept, ctx), (value, unit) in facts.items():
             if concept == name and ctx in ctx_ids and (units is None or unit in units):
@@ -413,10 +420,12 @@ class EDINETProvider:
     """Async EDINET filings provider (key-gated, disk-cached)."""
 
     def __init__(self, cache_dir: Path | None = None) -> None:
+        """Create an EDINET provider with a cache directory defaulting to an edinet folder beside the configured market cache; the HTTP client opens on context entry."""
         self._cache_dir = cache_dir or (settings.market.cache_dir.parent / "edinet")
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> EDINETProvider:
+        """Open the provider's HTTP client (120s timeout, provider user agent, redirects followed, environment proxies ignored) and return the provider."""
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(120.0, connect=15.0),
             headers={"User-Agent": _USER_AGENT},
@@ -428,6 +437,7 @@ class EDINETProvider:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
+        """Close the provider's HTTP client if one is open."""
         if self._client is not None:
             await self._client.aclose()
             self._client = None
@@ -476,6 +486,7 @@ class EDINETProvider:
     # ------------------------------------------------------------------
 
     async def _documents_for(self, day: date, api_key: str) -> list[dict[str, Any]]:
+        """Fetch one day's EDINET filing list (type 2) with the subscription key; any failure or non-200 metadata yields an empty list."""
         assert self._client is not None
         try:
             resp = await self._client.get(
@@ -496,6 +507,7 @@ class EDINETProvider:
     async def _find_latest_report(
         self, code: str, api_key: str
     ) -> dict[str, Any] | None:
+        """Scan EDINET filing lists backwards in day chunks over the scan window and return the first filing that is the company's latest annual report, or None."""
         today = date.today()
         for offset in range(0, _MAX_SCAN_DAYS, _SCAN_CHUNK_DAYS):
             days = [today - timedelta(days=offset + i) for i in range(_SCAN_CHUNK_DAYS)]
@@ -509,6 +521,7 @@ class EDINETProvider:
         return None
 
     async def _download_instance(self, doc_id: str, api_key: str) -> bytes | None:
+        """Download a filing's document bundle and return the bytes of its first public XBRL instance; None when unavailable or the bundle holds no instance."""
         assert self._client is not None
         try:
             resp = await self._client.get(
@@ -536,9 +549,11 @@ class EDINETProvider:
     # ------------------------------------------------------------------
 
     def _cache_path(self, code: str) -> Path:
+        """Return the per-company cache file path for a securities code."""
         return self._cache_dir / f"{code}.json"
 
     def _read_cache(self, code: str) -> list[FinancialStatement] | None:
+        """Read a company's cached statements when the cache file is within its TTL in days; None on staleness or any read failure."""
         path = self._cache_path(code)
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -552,6 +567,7 @@ class EDINETProvider:
     def _write_cache(
         self, code: str, doc_id: str, statements: list[FinancialStatement]
     ) -> None:
+        """Persist a company's statements to its cache file with the source document id and today's date; failures are logged, not raised."""
         try:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
             payload = {

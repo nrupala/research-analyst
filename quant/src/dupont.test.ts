@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { dupontPoint, dupontSeries, roeAttribution } from "./dupont.js";
 import type { StatementSeries } from "./types.js";
 
+/** Build a blank statement series for ticker TEST with n fiscal periods from FY2023 and every statement field null, for DuPont tests to fill in. */
 function blankSeries(n: number): StatementSeries {
   const blank = (): (number | null)[] => new Array(n).fill(null);
   return {

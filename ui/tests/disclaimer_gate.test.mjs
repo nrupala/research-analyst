@@ -35,6 +35,7 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
+/** Build the fake browser environment for the gate tests: a DOM element shim with an id registry plus a Map-backed localStorage. */
 function makeEnv(ids) {
   const registry = new Map();
   const all = [];
@@ -138,9 +139,11 @@ const ELEMENT_IDS = [
   { id: "ra-disclaimer-gate", tag: "section" }, { id: "ra-gate-body", tag: "div" }, { id: "ra-gate-accept", tag: "button" },
 ];
 
+/** Let pending promise and timer work settle by yielding to the event loop n times (40 by default). */
 const flush = async (n = 40) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 const tests = [];
+/** Register a named test case with the file's test runner. */
 const test = (name, fn) => tests.push({ name, fn });
 
 // --- First load: no stored ack -> shows gate with full text ---

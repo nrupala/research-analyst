@@ -178,6 +178,7 @@ def load_crossref_index(path: str | Path | None = None) -> dict[str, dict[str, s
 
 
 def _topics(report_type: str, is_etf: bool) -> list[str]:
+    """Return the education topic keys for a report type (comprehensive by default), prepending the ETF primer for ETF subjects when it is not already included."""
     keys = _TOPIC_MAP.get(report_type, _TOPIC_MAP["comprehensive"])
     if is_etf and "etf_101" not in keys:
         keys = ["etf_101", *keys]

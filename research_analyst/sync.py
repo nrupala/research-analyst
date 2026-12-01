@@ -51,12 +51,14 @@ class SyncResult:
     """Per-run outcome summary (typed, serializable)."""
 
     def __init__(self) -> None:
+        """Create an empty sync result with succeeded, failed, and skipped-fresh collections and schema version 1.0."""
         self.succeeded: list[str] = []
         self.failed: dict[str, str] = {}
         self.skipped_fresh: list[str] = []
         self.schema_version = "1.0"
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize this sync result with per-category lists and an ok/skipped/failed summary count."""
         return {
             "schema_version": self.schema_version,
             "succeeded": self.succeeded,
@@ -71,6 +73,7 @@ class SyncResult:
 
 
 def _read_watchlist(path: Path) -> dict[str, Any]:
+    """Read a watchlist JSON file into uppercased tickers plus report type and timeframe defaults; a missing or empty ticker list is an error."""
     data = json.loads(path.read_text(encoding="utf-8"))
     tickers = data.get("tickers")
     if not isinstance(tickers, list) or not tickers:
@@ -83,6 +86,7 @@ def _read_watchlist(path: Path) -> dict[str, Any]:
 
 
 def _open_sink(out_dir: Path) -> sqlite3.Connection:
+    """Open the bundle.db SQLite sink in the output directory, creating the bundles table when needed."""
     conn = sqlite3.connect(out_dir / "bundle.db")
     conn.execute(
         """
@@ -105,6 +109,7 @@ def _emit_bundle(
     payload: dict[str, Any],
     conn: sqlite3.Connection,
 ) -> None:
+    """Store one ticker's report payload: upsert it into the bundle.db SQLite sink and append it as a line to the ticker's NDJSON file."""
     import datetime as _dt
 
     now = _dt.datetime.now(_dt.UTC).isoformat()
@@ -199,6 +204,7 @@ async def _run_sync_async(
     orchestrator: ResearchOrchestrator | None = None,
     max_age_hours: float = 24.0,
 ) -> SyncResult:
+    """Run a watchlist sync: skip tickers whose bundle is still fresh, otherwise generate each report and emit its bundle, collecting successes, skips, and per-ticker failure messages."""
     result = SyncResult()
     watchlist = _read_watchlist(watchlist_path)
     out_dir.mkdir(parents=True, exist_ok=True)

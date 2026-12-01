@@ -107,6 +107,7 @@ class ReportRenderer:
     """
 
     def __init__(self) -> None:
+        """Create the report renderer with its visual engine for charts and figures."""
         self._visuals = VisualEngine()
 
     def render(
@@ -592,6 +593,7 @@ class ReportRenderer:
 
     @staticmethod
     def _abs_or_none(value: Any) -> float | None:
+        """Return the absolute value of a number as a float, or None when the value is missing."""
         return abs(float(value)) if value is not None else None
 
     @staticmethod

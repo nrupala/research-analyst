@@ -26,6 +26,7 @@ from research_analyst.orchestrator import (
 
 
 def _stmt(year: int, revenue: str | None = "1000", net: str | None = "100"):
+    """Build a minimal financial-statement fixture for a year with overridable revenue and net income."""
     return FinancialStatement(
         period=f"FY{year}",
         period_end_date=date(year, 12, 31),
@@ -37,6 +38,7 @@ def _stmt(year: int, revenue: str | None = "1000", net: str | None = "100"):
 
 
 def _orch(yf=(), sec=(), cvm=(), edinet=()):
+    """Build an orchestrator with its four statement fetchers (yfinance, SEC, CVM, EDINET) mocked to the given statement lists."""
     orch = ResearchOrchestrator.__new__(ResearchOrchestrator)
     orch._fetch_yf_financials = AsyncMock(return_value=list(yf))
     orch._fetch_sec_financials = AsyncMock(return_value=list(sec))
@@ -46,10 +48,12 @@ def _orch(yf=(), sec=(), cvm=(), edinet=()):
 
 
 def _bundle(orch) -> FinancialsBundle:
+    """Run the orchestrator's merged-financials fetch for a dummy subject and return the bundle."""
     return asyncio.run(orch.fetch_merged_financials("X", "Name", []))
 
 
 def test_cvm_complete_leads_over_yfinance():
+    """Verify complete CVM statements lead the merge over yfinance, with the CVM lead label."""
     cvm = [_stmt(2025), _stmt(2024)]
     yf = [_stmt(2025, revenue="9999")]
     b = _bundle(_orch(yf=yf, cvm=cvm))
@@ -60,6 +64,7 @@ def test_cvm_complete_leads_over_yfinance():
 
 def test_cvm_incomplete_falls_back_to_yfinance():
     # Newest CVM statement missing net income -> below the floor.
+    """Verify CVM statements below the completeness floor (newest missing net income) fall back to a yfinance lead."""
     cvm = [_stmt(2025, net=None)]
     yf = [_stmt(2025)]
     b = _bundle(_orch(yf=yf, cvm=cvm))
@@ -68,6 +73,7 @@ def test_cvm_incomplete_falls_back_to_yfinance():
 
 
 def test_edinet_leads_when_cvm_absent():
+    """Verify EDINET leads when CVM is absent and its statements clear the floor."""
     edinet = [_stmt(2025)]
     b = _bundle(_orch(yf=[_stmt(2025, revenue="1")], edinet=edinet))
     assert b.lead == "edinet"
@@ -75,6 +81,7 @@ def test_edinet_leads_when_cvm_absent():
 
 
 def test_sec_is_the_final_fallback():
+    """Verify SEC EDGAR XBRL is the final fallback lead when no other source provides statements."""
     sec = [_stmt(2025)]
     b = _bundle(_orch(sec=sec))
     assert b.lead == "sec"
@@ -83,6 +90,7 @@ def test_sec_is_the_final_fallback():
 
 
 def test_fetcher_exception_degrades_to_empty():
+    """Verify a failing statement fetcher degrades to an empty set with a warning, and the merge still leads with the surviving source."""
     orch = _orch(yf=[_stmt(2025)])
     orch._fetch_cvm_financials = AsyncMock(side_effect=RuntimeError("boom"))
     warnings: list[str] = []
@@ -93,6 +101,7 @@ def test_fetcher_exception_degrades_to_empty():
 
 
 def test_quant_endpoint_declares_cvm_and_uses_its_statements():
+    """Verify the quant endpoint declares the CVM statements source and computes its trends from the CVM statements, not the yfinance decoy."""
     from starlette.testclient import TestClient
 
     from research_analyst.enums import SecurityType

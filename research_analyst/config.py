@@ -145,6 +145,7 @@ class AnalysisConfig(BaseSettings):
     @field_validator("sma_windows", "ema_windows", mode="before")
     @classmethod
     def _parse_int_list(cls, v: Any) -> list[int]:
+        """Normalize an integer-list setting: split a comma-separated string into ints, otherwise pass the value through as a list of ints."""
         if isinstance(v, str):
             return [int(x.strip()) for x in v.split(",")]
         return cast("list[int]", v)
@@ -179,6 +180,7 @@ class ServerConfig(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_cors_origins(cls, v: Any) -> list[str]:
+        """Normalize the CORS origins setting: split a comma-separated string into trimmed non-empty origins, pass lists through, and default to empty."""
         if isinstance(v, str):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v or []
@@ -248,6 +250,7 @@ class BillingConfig(BaseSettings):
     @field_validator("paid_keys", mode="before")
     @classmethod
     def _parse_keys(cls, v: Any) -> list[str]:
+        """Normalize an API-keys setting: split a comma-separated string into trimmed non-empty keys, pass lists through, and default to empty."""
         if isinstance(v, str):
             return [k.strip() for k in v.split(",") if k.strip()]
         return v or []

@@ -11,6 +11,7 @@ import {
 } from "./allocation.js";
 import type { StatementSeries } from "./types.js";
 
+/** Build a blank statement series for ticker ALLOC with n fiscal periods from FY2021 and every statement field null, for allocation tests to fill in. */
 function blank(n: number): StatementSeries {
   const empty = (): (number | null)[] => new Array(n).fill(null);
   return {

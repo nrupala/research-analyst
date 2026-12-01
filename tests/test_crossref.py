@@ -57,12 +57,14 @@ def test_section_topics_fixed_for_all_seven_steps():
 
 
 def test_section_link_hidden_when_path_absent():
+    """Verify a section link renders nothing while its topic's content has not shipped (no path)."""
     idx = _empty_index()
     assert render_section_link("comprehensive", 2, index=idx) == ""
     assert section_crossref_links("comprehensive", 2, index=idx) == []
 
 
 def test_section_link_renders_when_path_present():
+    """Verify a section link renders the Learn more line with the topic's article path once content ships."""
     index = load_crossref_index()
     index["fundamentals"]["path"] = "reading-financial-statements"
     md = render_section_link("comprehensive", 2, index=index)
@@ -71,6 +73,7 @@ def test_section_link_renders_when_path_present():
 
 
 def test_section_all_seven_steps_link_when_content_ships():
+    """Verify every step of all three report types renders a section link once every topic has a shipped path."""
     index = load_crossref_index()
     # content ships: give every section topic a path
     for key, entry in index.items():
@@ -82,6 +85,7 @@ def test_section_all_seven_steps_link_when_content_ships():
 
 
 def test_etf_section_one_includes_etf_101():
+    """Verify step 1 of an ETF report links ETF 101 alongside how-to-read, while a non-ETF step 1 omits ETF 101."""
     index = load_crossref_index()
     index["etf_101"]["path"] = "etf-mechanics"
     index["how_to_read"]["path"] = "how-to-read"
@@ -107,18 +111,21 @@ def test_default_index_populated_after_launch():
 
 
 def test_block_renders_by_default_now_content_shipped():
+    """Verify the Learn More block renders by default now that the education content ships, linking to thinkwithfinance articles."""
     block = render_crossref_block("AAPL", "AAPL")
     assert "## Learn More — thinkwithfinance" in block
     assert "https://thinkwithfinance.com/p/" in block
 
 
 def test_block_hidden_when_index_has_no_paths():
+    """Verify the cross-reference block and link list are empty when the index has no paths."""
     idx = _empty_index()
     assert render_crossref_block("AAPL", "AAPL", index=idx) == ""
     assert crossref_for("AAPL", "AAPL", index=idx) == []
 
 
 def test_load_index_additive_and_live_paths():
+    """Verify loading an index file is additive: overridden topics take the file's path and title while untouched topics keep their shipped defaults."""
     import tempfile
     from pathlib import Path
 
@@ -138,6 +145,7 @@ def test_load_index_additive_and_live_paths():
 
 
 def test_crossref_renders_links():
+    """Verify the block renders a topic's live path as a full thinkwithfinance URL under the Learn More heading."""
     index = load_crossref_index()
     index["valuation"]["path"] = "how-to-think-about-valuation"
     block = render_crossref_block("AAPL", "AAPL", index=index)
@@ -146,6 +154,7 @@ def test_crossref_renders_links():
 
 
 def test_load_index_bad_file_falls_back():
+    """Verify a malformed index file falls back to the shipped defaults."""
     import tempfile
     from pathlib import Path
 
@@ -157,6 +166,7 @@ def test_load_index_bad_file_falls_back():
 
 
 def test_etf_report_maps_etf_101_topic():
+    """Verify an ETF report's cross-references include the ETF 101 topic once its content ships."""
     index = load_crossref_index()
     index["etf_101"]["path"] = "etf-mechanics"
     links = crossref_for("SPY", "SPY", report_type="comprehensive", is_etf=True, index=index)

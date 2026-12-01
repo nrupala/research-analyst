@@ -40,6 +40,7 @@ from research_analyst.tui import ResearchTUI, build_request, run_headless
 
 class StubOrchestrator:
     async def run(self, request):
+        """Stub orchestrator run: return a minimal comprehensive research response for the requested ticker."""
         report = ReportOutput(
             report_type=ReportType.COMPREHENSIVE,
             ticker=request.ticker,
@@ -59,12 +60,14 @@ class StubOrchestrator:
 
 
 def test_build_request_defaults():
+    """Verify a default request normalizes the ticker to uppercase and selects the comprehensive report type."""
     req = build_request("aapl", "comprehensive")
     assert req.ticker == "AAPL"
     assert ReportType.COMPREHENSIVE in req.report_types
 
 
 def test_build_request_all_types():
+    """Verify the 'all' report choice builds a request covering all three report types."""
     req = build_request("aapl", "all")
     assert ReportType.COMPREHENSIVE in req.report_types
     assert ReportType.LONG_TERM in req.report_types
@@ -72,11 +75,13 @@ def test_build_request_all_types():
 
 
 def test_build_request_timeframe_mapping():
+    """Verify a tactical request with an explicit timeframe maps the timeframe onto the request."""
     req = build_request("msft", "tactical", "3Y")
     assert req.timeframe.value == "3Y"
 
 
 def test_headless_query_renders_markdown():
+    """Verify a headless query renders the stub report to markdown."""
     reports = run_headless("AAPL", orchestrator=StubOrchestrator())
     assert len(reports) == 1
     assert "# AAPL — Comprehensive" in reports[0]

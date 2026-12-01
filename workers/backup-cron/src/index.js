@@ -56,6 +56,7 @@ export default {
   },
 };
 
+/** Run one backup pass: collect all worker files and push the snapshot, returning worker and file counts with the push result. */
 async function run(env) {
   const { files, workerCount } = await collectWorkerFiles(env);
   const res = await pushSnapshot(env, files);
@@ -64,16 +65,19 @@ async function run(env) {
 
 // ---- Cloudflare: list + download all workers ----
 
+/** Return the Cloudflare API authorization header built from the worker's API token. */
 function cfHeaders(env) {
   return { Authorization: `Bearer ${env.CF_API_TOKEN}` };
 }
 
+/** GET a Cloudflare API path with auth and return the decoded JSON, throwing on a non-OK status. */
 async function cfJson(env, path) {
   const r = await fetch(CF_API + path, { headers: cfHeaders(env) });
   if (!r.ok) throw new Error(`CF ${path} -> ${r.status}`);
   return r.json();
 }
 
+/** Collect every worker script in the account: download each script's modules plus a metadata.json of its settings, returning the file list and worker count. */
 async function collectWorkerFiles(env) {
   const acct = env.CF_ACCOUNT_ID;
   const listing = await cfJson(env, `/accounts/${acct}/workers/scripts`);
@@ -109,6 +113,7 @@ async function collectWorkerFiles(env) {
   return { files, workerCount: scripts.length };
 }
 
+/** Split a downloaded worker script response into its module files: a single worker.js when the response is not multipart, otherwise one entry per named multipart part (metadata excluded). */
 function parseModules(buf, ctype) {
   const dec = new TextDecoder("utf-8");
   if (!ctype.includes("boundary=")) {
@@ -141,6 +146,7 @@ function parseModules(buf, ctype) {
 
 // ---- GitHub: atomic commit-on-diff to the backup branch ----
 
+/** Call the GitHub API with the backup token and JSON body handling, throwing with the response text on a non-OK status. */
 async function ghApi(env, method, path, body) {
   const r = await fetch(GH_API + path, {
     method,
@@ -157,6 +163,7 @@ async function ghApi(env, method, path, body) {
   return r.json();
 }
 
+/** Push the collected files to the backup repository as one git commit via blobs, tree, and commit; reports without committing when the tree is unchanged. */
 async function pushSnapshot(env, files) {
   const repo = env.GITHUB_REPO;
   const branch = env.GITHUB_BRANCH;
@@ -187,6 +194,7 @@ async function pushSnapshot(env, files) {
   return { committed: true, commit: commit.sha };
 }
 
+/** Encode a text string as base64 of its UTF-8 bytes, as the GitHub git-data API expects for blob content. */
 function b64utf8(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = "";

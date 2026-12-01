@@ -52,10 +52,12 @@ FIXTURE = (
 
 @pytest.fixture(scope="module")
 def toyota_statements():
+    """Fixture parsing the recorded Toyota EDINET XBRL instance into statements."""
     return parse_instance(FIXTURE.read_bytes())
 
 
 def test_toyota_golden_current_year(toyota_statements):
+    """Golden test: the recorded Toyota FY2026 XBRL parses to the filed figures — revenue, derived gross profit (no tagged subtotal), attributable net income, a balancing balance sheet, debt net of cash, shares from the filing, and EPS."""
     assert len(toyota_statements) == 2
     s = toyota_statements[0]
     assert s.period == "FY2026"
@@ -92,6 +94,7 @@ def test_toyota_golden_current_year(toyota_statements):
 
 
 def test_toyota_prior_year(toyota_statements):
+    """Golden test: the prior-year (FY2025) statement from the same instance carries the filed comparative figures."""
     s = toyota_statements[1]
     assert s.period == "FY2025"
     assert s.period_end_date == date(2025, 3, 31)
@@ -101,6 +104,7 @@ def test_toyota_prior_year(toyota_statements):
 
 
 def _entry(doc_id, doc_type, period_end, submitted, sec="72030"):
+    """Build one EDINET document-list entry fixture (doc id, type, period end, submission time, security code)."""
     return {
         "docID": doc_id,
         "secCode": sec,
@@ -111,6 +115,7 @@ def _entry(doc_id, doc_type, period_end, submitted, sec="72030"):
 
 
 def test_find_report_rules():
+    """Verify annual-report selection: a correction filing beats the original for the newest period, quarterly reports and other filers are invisible, and unknown codes find nothing."""
     filings = [
         _entry("S100OLD", "120", "2025-03-31", "2025-06-09 15:00"),
         _entry("S100NEW", "120", "2026-03-31", "2026-06-10 15:33"),
@@ -127,6 +132,7 @@ def test_find_report_rules():
 
 
 def test_dormant_without_key(monkeypatch, tmp_path):
+    """Verify the EDINET provider returns nothing when no API key is configured (dormant by design)."""
     monkeypatch.setattr(settings.market, "edinet_api_key", "")
 
     async def run():
@@ -137,6 +143,7 @@ def test_dormant_without_key(monkeypatch, tmp_path):
 
 
 def test_non_japanese_ticker_ignored(monkeypatch, tmp_path):
+    """Verify the EDINET provider returns nothing for a non-Japanese ticker even with a key configured."""
     monkeypatch.setattr(settings.market, "edinet_api_key", "test-key")
 
     async def run():
@@ -148,11 +155,13 @@ def test_non_japanese_ticker_ignored(monkeypatch, tmp_path):
 
 class _FakeResponse:
     def __init__(self, payload=None, content=b""):
+        """Create a fake HTTP response with a JSON payload and/or raw content."""
         self.status_code = 200
         self._payload = payload
         self.content = content
 
     def json(self):
+        """Return the fake response's JSON payload."""
         return self._payload
 
 
@@ -160,10 +169,12 @@ class _FakeClient:
     """Serves the document list + filing ZIP without any network."""
 
     def __init__(self, zip_bytes: bytes):
+        """Create a fake EDINET client serving the given document zip bytes, counting list calls."""
         self._zip_bytes = zip_bytes
         self.list_calls = 0
 
     async def get(self, url, params=None, headers=None):
+        """Fake EDINET GET: serve the document list for the fixture submission day and the document zip for the fixture doc id; any other URL is a test failure."""
         if url.endswith("/documents.json"):
             self.list_calls += 1
             day = (params or {}).get("date")
@@ -180,10 +191,12 @@ class _FakeClient:
         raise AssertionError(f"unexpected URL {url}")
 
     async def aclose(self):
+        """Fake client close: no-op."""
         return None
 
 
 def _zip_bytes() -> bytes:
+    """Pack the recorded Toyota XBRL instance into a zip laid out like an EDINET document download."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr(
@@ -194,6 +207,7 @@ def _zip_bytes() -> bytes:
 
 
 def test_end_to_end_and_cache(monkeypatch, tmp_path):
+    """Verify the provider works end to end against the fake EDINET client (list, download, parse), writes a cache file keyed by doc id, serves a fresh provider from cache, and treats a 31-day-old cache as expired."""
     monkeypatch.setattr(settings.market, "edinet_api_key", "test-key")
     fake = _FakeClient(_zip_bytes())
     provider = EDINETProvider(cache_dir=tmp_path)

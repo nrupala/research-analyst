@@ -27,6 +27,16 @@ payload). Formats: `json` (default), `xml`, `markdown`, `html`, `ts`
 | `/api/usage` | GET | Your key's plan, usage, allowance (key required) | json |
 | `/api/telemetry/summary` | GET | Aggregate request counts (operator; admin key) | json |
 | `/api/disclaimer` | GET | Educational disclaimer (v2) | json |
+| `/api/health` | GET | Health check (`status`, `service`, `version`, `commit`) | json |
+| `/api/billing/checkout` | POST | Create a Stripe Checkout session for a plan (503 until Stripe is configured) | json |
+| `/api/billing/webhook` | POST | Stripe webhook receiver — signed events record grants, revoke keys on cancellation, apply plan changes | json |
+| `/api/billing/claim` | GET | Claim the API key minted by a completed checkout session (once per session) | json |
+| `/mcp`, `/api/mcp` | POST | MCP endpoint (streamable HTTP, JSON-RPC 2.0, stateless) — the same handler on both paths; `/api/mcp` is the path published in `server.json` | json |
+
+Retired: `POST /api/research/data` answers **404 for everyone** — source
+data is never sold, redistributed, or exported as raw data (owner ruling,
+2026-10-15). The `csv` and `pdf` formats of `/api/research` export only
+the report's own analysis tables.
 
 The `csv` and `pdf` formats export the report's own analysis tables —
 never raw source data. The quant endpoint computes over the same

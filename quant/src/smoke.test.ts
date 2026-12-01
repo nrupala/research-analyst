@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { defined, div, divSeries, firstValue, lastValue, mean } from "./guards.js";
 import { assertValidSeries, type StatementSeries } from "./types.js";
 
+/** Build a blank statement series for ticker TEST with n fiscal periods from FY2020 and every statement field null, for smoke tests to fill in. */
 function series(n: number): StatementSeries {
   const blank = (): (number | null)[] => new Array(n).fill(null);
   return {

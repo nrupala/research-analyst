@@ -34,6 +34,7 @@ from research_analyst.orchestrator import _price_declaration, _source_records
 
 
 def test_labels_name_the_service_not_the_library():
+    """Verify dataset source labels name the service (Yahoo Finance) never the yfinance library."""
     assert DATASET_SOURCE_LABELS, "label map must not be empty"
     for key, label in DATASET_SOURCE_LABELS.items():
         assert "yfinance" not in label, f"{key} still names the library: {label}"
@@ -41,12 +42,14 @@ def test_labels_name_the_service_not_the_library():
 
 
 def test_every_dataset_declaration_resolves_a_source_link():
+    """Verify every dataset source label resolves to a Yahoo Finance quote link for the ticker."""
     for label in DATASET_SOURCE_LABELS.values():
         records = _source_records("AAPL", [label])
         assert records[0].url == "https://finance.yahoo.com/quote/AAPL", label
 
 
 def test_price_declaration_resolves_a_source_link():
+    """Verify a yfinance price declaration resolves to the Yahoo Finance price-data record with its quote link."""
     records = _source_records("AAPL", [_price_declaration("yfinance")])
     assert records[0].name == "Yahoo Finance (price data)"
     assert records[0].url == "https://finance.yahoo.com/quote/AAPL"
@@ -55,5 +58,6 @@ def test_price_declaration_resolves_a_source_link():
 def test_legacy_library_label_still_resolves():
     # Pre-rename declarations (cached reports) keep their link via
     # the legacy template marker.
+    """Verify pre-rename declarations naming the library still resolve their source link via the legacy template marker (cached reports keep working)."""
     records = _source_records("AAPL", ["yfinance (company profile)"])
     assert records[0].url == "https://finance.yahoo.com/quote/AAPL"

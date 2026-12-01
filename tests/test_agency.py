@@ -57,6 +57,7 @@ class _FakeMetadata:
 
 class _FakeResponse:
     def model_dump(self, mode="json"):  # noqa: ARG002
+        """Serialize the fake response to the report dict shape the agency handler consumes (ticker, reports, metadata with sources and warnings)."""
         return {
             "ticker": "AAA",
             "reports": [{"title": "AAA report"}],
@@ -71,10 +72,12 @@ class _FakeResponse:
 
 class _FakeOrchestrator:
     def __init__(self, fail_with=None):
+        """Create a fake orchestrator that records requests and optionally fails with the given exception."""
         self.fail_with = fail_with
         self.requests = []
 
     async def run(self, request):
+        """Fake orchestrator run: record the request, raise the configured failure if any, otherwise return the fake response."""
         self.requests.append(request)
         if self.fail_with:
             raise self.fail_with
@@ -86,20 +89,24 @@ class _FakeComparison:
     source_records = {}
 
     def model_dump(self, mode="json"):  # noqa: ARG002
+        """Serialize the fake comparison to its dict shape (tickers and source records)."""
         return {"tickers": list(self.tickers), "source_records": {}}
 
 
 class _FakeComparative:
     def __init__(self, fail_with=None):
+        """Create a fake comparative runner that optionally fails with the given exception."""
         self.fail_with = fail_with
 
     async def run(self, tickers, timeframe="1Y"):  # noqa: ARG002
+        """Fake comparative run: raise the configured failure if any, otherwise return the fake comparison."""
         if self.fail_with:
             raise self.fail_with
         return _FakeComparison()
 
 
 def _task(**kw):
+    """Build a valid OGSA task fixture for research:analyze on ticker AAA, overridable per test."""
     base = {
         "id": "task-1",
         "sourceAgent": "ogsa",
@@ -120,6 +127,7 @@ def _task(**kw):
 
 
 def test_manifest_contract():
+    """Verify the agency manifest matches the contract: agency id, OGSA category, capability set, the three actions, the audit fields, and JSON serializability."""
     m = agency.agency_manifest()
     assert m["agency_id"] == AGENCY_ID
     assert m["ogsa_category"] == OGSA_CATEGORY == "research-intel"
@@ -133,6 +141,7 @@ def test_manifest_contract():
 
 
 def test_report_hash_deterministic():
+    """Verify the report hash is a deterministic 64-char digest independent of dict key order, and changes with content."""
     h1 = report_hash({"b": 2, "a": 1})
     h2 = report_hash({"a": 1, "b": 2})
     assert h1 == h2
@@ -147,6 +156,7 @@ def test_report_hash_deterministic():
 
 @pytest.mark.asyncio
 async def test_analyze_success_envelope():
+    """Verify a successful analyze task returns the success envelope: schema version, agency, capability, report, warnings, provenance, and a complete audit block with a 64-char report hash."""
     orch = _FakeOrchestrator()
     result = await handle_ogsa_task(_task(), orchestrator=orch)
     assert result["taskId"] == "task-1"
@@ -172,6 +182,7 @@ async def test_analyze_success_envelope():
 
 @pytest.mark.asyncio
 async def test_analyze_with_report_type_timeframe_assumptions():
+    """Verify payload report type, timeframe, and assumptions are translated onto the research request, with the ticker normalized to uppercase."""
     orch = _FakeOrchestrator()
     await handle_ogsa_task(
         _task(
@@ -193,6 +204,7 @@ async def test_analyze_with_report_type_timeframe_assumptions():
 
 @pytest.mark.asyncio
 async def test_legacy_text_payload_mapped_with_warning():
+    """Verify a legacy text payload maps its text to the ticker and adds a legacy warning to the output."""
     orch = _FakeOrchestrator()
     result = await handle_ogsa_task(_task(payload={"text": "AAPL", "urls": []}), orchestrator=orch)
     assert result["status"] == "success"
@@ -202,6 +214,7 @@ async def test_legacy_text_payload_mapped_with_warning():
 
 @pytest.mark.asyncio
 async def test_compare_success():
+    """Verify a compare task succeeds with the compare capability and a success audit outcome."""
     result = await handle_ogsa_task(
         _task(action="research:compare", payload={"tickers": ["AAA", "BBB"]}),
         comparative=_FakeComparative(),
@@ -213,6 +226,7 @@ async def test_compare_success():
 
 @pytest.mark.asyncio
 async def test_resolve_success():
+    """Verify a resolve task returns the resolved symbol from the resolver."""
     import research_analyst.resolver as resolver_mod
     from research_analyst.models import SubjectResolution, SymbolMatch
 
@@ -248,6 +262,7 @@ async def test_resolve_success():
 
 @pytest.mark.asyncio
 async def test_malformed_task_typed_error():
+    """Verify a task missing required fields returns a non-retryable INVALID_TASK typed error."""
     result = await handle_ogsa_task({"id": "t9"})  # missing fields
     assert result["status"] == "error"
     assert result["error"]["code"] == "INVALID_TASK"
@@ -256,12 +271,14 @@ async def test_malformed_task_typed_error():
 
 def test_empty_payload_passes_field_validation():
     # A legal empty payload is present, not missing (regression: truthiness check).
+    """Verify an empty-but-present payload passes task validation (a presence check, not truthiness)."""
     task = _task(payload={})
     assert agency._validate_task(task) is task
 
 
 @pytest.mark.asyncio
 async def test_unknown_action_typed_error():
+    """Verify an unknown action returns a non-retryable UNKNOWN_ACTION typed error."""
     result = await handle_ogsa_task(_task(action="research:fly"))
     assert result["status"] == "error"
     assert result["error"]["code"] == "UNKNOWN_ACTION"
@@ -270,12 +287,14 @@ async def test_unknown_action_typed_error():
 
 @pytest.mark.asyncio
 async def test_wrong_target_rejected():
+    """Verify a task addressed to another agent is rejected with UNKNOWN_TARGET."""
     result = await handle_ogsa_task(_task(targetAgent="travel"))
     assert result["error"]["code"] == "UNKNOWN_TARGET"
 
 
 @pytest.mark.asyncio
 async def test_missing_ticker_invalid_input():
+    """Verify an analyze payload without a ticker yields a non-retryable INVALID_INPUT error."""
     result = await handle_ogsa_task(
         _task(payload={"report_type": "tactical"}), orchestrator=_FakeOrchestrator()
     )
@@ -285,6 +304,7 @@ async def test_missing_ticker_invalid_input():
 
 @pytest.mark.asyncio
 async def test_bad_report_type_invalid_input():
+    """Verify an unknown report type in the payload yields the INVALID_INPUT error."""
     result = await handle_ogsa_task(
         _task(payload={"ticker": "AAA", "report_type": "yolo"}), orchestrator=_FakeOrchestrator()
     )
@@ -293,6 +313,7 @@ async def test_bad_report_type_invalid_input():
 
 @pytest.mark.asyncio
 async def test_unresolvable_ticker_not_retryable():
+    """Verify an unresolvable ticker maps to a non-retryable RESOLUTION_FAILED error."""
     orch = _FakeOrchestrator(fail_with=ValueError("Cannot resolve ticker 'ZZZ'."))
     result = await handle_ogsa_task(_task(payload={"ticker": "ZZZ"}), orchestrator=orch)
     assert result["status"] == "error"
@@ -302,6 +323,7 @@ async def test_unresolvable_ticker_not_retryable():
 
 @pytest.mark.asyncio
 async def test_provider_error_is_retryable():
+    """Verify an orchestrator provider failure (a 429) maps to a retryable PROVIDER_ERROR."""
     orch = _FakeOrchestrator(fail_with=RuntimeError("yfinance 429"))
     result = await handle_ogsa_task(_task(), orchestrator=orch)
     assert result["error"]["code"] == "PROVIDER_ERROR"
@@ -310,6 +332,7 @@ async def test_provider_error_is_retryable():
 
 @pytest.mark.asyncio
 async def test_timeout_status():
+    """Verify a task exceeding its timeout returns the timeout status with a retryable TIMEOUT error."""
     async def slow(request):  # noqa: ARG001
         await asyncio.sleep(5)
         return _FakeResponse()
@@ -326,6 +349,7 @@ async def test_timeout_status():
 
 @pytest.mark.asyncio
 async def test_error_result_still_carries_audit():
+    """Verify even an error result carries the audit block with the error outcome and engine version."""
     result = await handle_ogsa_task(_task(action="research:fly"))
     audit = result["output"]["audit"]
     assert audit["outcome"] == "error"
@@ -333,5 +357,6 @@ async def test_error_result_still_carries_audit():
 
 
 def test_agency_error_as_dict():
+    """Verify an agency error serializes to exactly its code, message, and retryable flag."""
     e = AgencyError("X", "boom", retryable=True)
     assert e.as_dict() == {"code": "X", "message": "boom", "retryable": True}

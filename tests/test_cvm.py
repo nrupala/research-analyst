@@ -67,6 +67,7 @@ _BS_HEADER = (
 
 
 def _flow_row(code, value, *, fim="2024-12-31", refer="2024-12-31", ordem="ÚLTIMO"):
+    """Build one flow-statement row in the CVM semicolon layout (period start and end dates) for the golden fixtures."""
     return (
         f"{CNPJ};{refer};1;{NAME};009512;DF;REAL;MIL;{ordem};"
         f"{fim[:4]}-01-01;{fim};{code};Conta;{value};S"
@@ -74,6 +75,7 @@ def _flow_row(code, value, *, fim="2024-12-31", refer="2024-12-31", ordem="ÚLTI
 
 
 def _bs_row(code, value, *, fim="2024-12-31", refer="2024-12-31", ordem="ÚLTIMO"):
+    """Build one balance-sheet row in the CVM semicolon layout (single period-end date)."""
     return f"{CNPJ};{refer};1;{NAME};009512;DF;REAL;MIL;{ordem};{fim};{code};Conta;{value};S"
 
 
@@ -121,6 +123,7 @@ CAPITAL_CSV = (
 
 
 def _petrobras_statements(**kwargs):
+    """Assemble the golden Petrobras statements from all five recorded CVM fixture files."""
     return assemble_statements(
         parse_statement_rows(DRE_CSV, CNPJ),
         parse_statement_rows(BPA_CSV, CNPJ),
@@ -137,23 +140,27 @@ def _petrobras_statements(**kwargs):
 
 
 def test_parse_cadastro_filters_inactive():
+    """Verify the cadastro parser keeps only active registrations (cancelled entries are filtered out)."""
     entries = parse_cadastro(CADASTRO)
     assert {e.cd_cvm for e in entries} == {"9512", "4170", "1000", "1001"}
 
 
 def test_resolve_exact_legal_name_with_accents():
+    """Verify resolution matches the exact accented legal name to its CVM code."""
     entries = parse_cadastro(CADASTRO)
     hit = resolve_company(entries, "Petróleo Brasileiro S.A. - Petrobras")
     assert hit is not None and hit.cd_cvm == "9512"
 
 
 def test_resolve_commercial_name_and_subset():
+    """Verify resolution matches the commercial name PETROBRAS and a legal-name subset for Vale."""
     entries = parse_cadastro(CADASTRO)
     assert resolve_company(entries, "PETROBRAS").cd_cvm == "9512"
     assert resolve_company(entries, "Vale S.A.").cd_cvm == "4170"
 
 
 def test_resolve_ambiguous_or_unknown_is_none():
+    """Verify resolution returns None for ambiguous names (two registers), unknown names, empty input, and cancelled companies."""
     entries = parse_cadastro(CADASTRO)
     assert resolve_company(entries, "BANCO EXEMPLO S.A.") is None  # two registers
     assert resolve_company(entries, "Empresa Inexistente S.A.") is None
@@ -167,6 +174,7 @@ def test_resolve_ambiguous_or_unknown_is_none():
 
 
 def test_golden_petrobras_fy2024():
+    """Golden test: the recorded Petrobras FY2024 CVM filings assemble into a statement whose income, balance-sheet (assets = liabilities + equity), cash-flow, debt, and share values match the filed figures, with attributable net income preferred and the placeholder EPS treated as missing."""
     (stmt,) = _petrobras_statements()
     assert stmt.period == "FY2024"
     assert stmt.period_end_date == date(2024, 12, 31)
@@ -217,6 +225,7 @@ def test_newest_filing_wins_for_restated_period():
 
 
 def test_missing_data_stays_missing():
+    """Verify a statement assembled from a single revenue row leaves every unfiled field missing — never zero-filled."""
     rows = parse_statement_rows(
         "\n".join([_FLOW_HEADER, _flow_row("3.01", "1000.0000000000")]), CNPJ
     )
@@ -234,12 +243,14 @@ def test_missing_data_stays_missing():
 
 
 async def test_non_brazilian_ticker_returns_empty():
+    """Verify the CVM provider returns no financials for non-Brazilian tickers."""
     provider = CVMProvider()
     assert await provider.get_financials("AAPL", "Apple Inc.") == []
     assert await provider.get_financials("SHOP.TO", "Shopify Inc.") == []
 
 
 def _write_zip(path, members: dict[str, str]) -> None:
+    """Write a zip archive with the given member names and text contents to a path."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as z:
         for name, text in members.items():
@@ -248,6 +259,7 @@ def _write_zip(path, members: dict[str, str]) -> None:
 
 
 async def test_provider_end_to_end_from_cache(tmp_path):
+    """Verify the provider works end to end from a cached CVM dataset: Petrobras resolves and assembles its FY2024 statement, while an unknown company name returns nothing."""
     provider = CVMProvider(cache_dir=tmp_path)
     (tmp_path / "cad_cia_aberta.csv").write_text(CADASTRO, encoding="latin-1")
     year = date.today().year
@@ -297,6 +309,7 @@ BANK_CNPJ = "60.872.504/0001-23"
 
 
 def _bank_row(code, value):
+    """Build one Itaú DRE row in the CVM semicolon layout for the bank golden fixture."""
     return (
         f"{BANK_CNPJ};2024-12-31;1;ITAÚ UNIBANCO HOLDING S.A.;001279;DF;"
         f"REAL;MIL;ÚLTIMO;2024-01-01;2024-12-31;{code};Conta;{value};S"
@@ -385,10 +398,12 @@ _ITR_BPP = "\n".join([
 
 
 def _fy25_annuals():
+    """Assemble the FY2025 annual statement fixture from the recorded DRE rows."""
     return assemble_statements(parse_statement_rows(_FY25_DRE, CNPJ), [], [], [], [])
 
 
 def test_ttm_golden_petrobras_q2_2026():
+    """Golden test: the TTM assembly for Petrobras Q2 2026 combines annuals and interim legs into a balanced statement with the filed revenue and income."""
     ttm = assemble_ttm(
         _fy25_annuals(),
         parse_statement_rows(_ITR_DRE, CNPJ),
@@ -412,6 +427,7 @@ def test_ttm_golden_petrobras_q2_2026():
 def test_ttm_missing_leg_stays_missing():
     # Without the prior-year YTD leg there is no TTM — never a
     # YTD-as-annual substitute.
+    """Verify TTM assembly returns None when the prior-year YTD leg is missing — never a YTD-as-annual substitute."""
     dre_no_prior = "\n".join(
         line for line in _ITR_DRE.splitlines() if "2025-06-30" not in line
     )
@@ -427,6 +443,7 @@ def test_ttm_missing_leg_stays_missing():
 
 
 def test_ttm_needs_prior_fy():
+    """Verify TTM assembly returns None without the prior fiscal year's annuals."""
     ttm = assemble_ttm(
         [],
         parse_statement_rows(_ITR_DRE, CNPJ),

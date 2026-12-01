@@ -50,10 +50,12 @@ from research_analyst.server import create_app
 
 class _BoomOrchestrator:
     async def run(self, request):  # noqa: ARG002
+        """Boom orchestrator run: always raise, so gate tests can tell admitted calls (500) from rejected ones."""
         raise RuntimeError("STOP — pipeline must not run in gate tests")
 
 
 def _client(store=None, metering=None):
+    """Build a test client with the boom orchestrator (admitted calls surface as 500) and the given key store and metering recorder."""
     app = create_app(
         orchestrator=_BoomOrchestrator(), key_store=store, metering=metering
     )
@@ -61,16 +63,19 @@ def _client(store=None, metering=None):
 
 
 def _research(client, raw=None):
+    """POST a research request for AAA, carrying the given raw key in the x-ra-key header when present."""
     headers = {"x-ra-key": raw} if raw else {}
     return client.post("/api/research", json={"ticker": "AAA"}, headers=headers)
 
 
 def test_keyless_call_uses_public_lane():
+    """Verify a keyless call is admitted on the public lane (the boom orchestrator's 500 proves admission, not rejection)."""
     client = _client()
     assert _research(client).status_code == 500  # admitted; pipeline boomed
 
 
 def test_api_access_key_admitted():
+    """Verify a key with the API-access entitlement and an allowance is admitted through the gate."""
     store = KeyStore()
     _, raw = store.create("api", {API_ACCESS}, plan="api_pro",
                           monthly_call_allowance=100_000)
@@ -79,6 +84,7 @@ def test_api_access_key_admitted():
 
 
 def test_twf_bundle_key_admitted_via_bundle_api_access():
+    """Verify a Think With Finance bundle key is admitted via the bundle's API access."""
     store = KeyStore()
     _, raw = store.create("twf", {TWF_PRO})
     client = _client(store=store)
@@ -86,6 +92,7 @@ def test_twf_bundle_key_admitted_via_bundle_api_access():
 
 
 def test_app_only_key_gets_403():
+    """Verify an app-only key gets 403 naming the missing API access."""
     store = KeyStore()
     _, raw = store.create("app", {RA_PRO}, plan="app_pro")
     client = _client(store=store)
@@ -95,6 +102,7 @@ def test_app_only_key_gets_403():
 
 
 def test_invalid_key_gets_401():
+    """Verify an unknown key gets 401."""
     store = KeyStore()
     store.create("api", {API_ACCESS})
     client = _client(store=store)
@@ -102,6 +110,7 @@ def test_invalid_key_gets_401():
 
 
 def test_revoked_key_gets_401():
+    """Verify a revoked key gets 401."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS})
     store.revoke(record.key_id)
@@ -110,12 +119,14 @@ def test_revoked_key_gets_401():
 
 
 def test_legacy_paid_key_passes_the_gate(monkeypatch):
+    """Verify a configured legacy paid key passes the gate without a key-store record."""
     monkeypatch.setattr(server_mod.settings.billing, "paid_keys", ["legacy-1"])
     client = _client()
     assert _research(client, "legacy-1").status_code == 500
 
 
 def test_allowance_exhausted_gets_429():
+    """Verify a key at its monthly allowance gets 429 naming the allowance."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS}, plan="api_pro",
                                monthly_call_allowance=2)
@@ -129,6 +140,7 @@ def test_allowance_exhausted_gets_429():
 
 
 def test_allowance_not_yet_reached_admits():
+    """Verify a key below its monthly allowance (counting all endpoints) is admitted."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS}, plan="api_pro",
                                monthly_call_allowance=3)
@@ -140,6 +152,7 @@ def test_allowance_not_yet_reached_admits():
 
 
 def test_no_allowance_means_no_allowance_cap():
+    """Verify a key with no allowance set is never capped by usage volume."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS})
     metering = MeteringRecorder()
@@ -150,6 +163,7 @@ def test_no_allowance_means_no_allowance_cap():
 
 
 def test_rate_cap_gets_429(monkeypatch):
+    """Verify the third call inside a minute under a plan rate cap of 2 gets 429 with the rate-limit message."""
     monkeypatch.setitem(server_mod._PLAN_RATE_CAPS_PER_MIN, "api_pro", 2)
     store = KeyStore()
     _, raw = store.create("api", {API_ACCESS}, plan="api_pro")
@@ -162,6 +176,7 @@ def test_rate_cap_gets_429(monkeypatch):
 
 
 def test_usage_reports_month_truthfully():
+    """Verify /api/usage reports the month truthfully: per-endpoint month counts, total, allowance, and remaining, while the legacy day field counts only today."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS}, plan="api_team",
                                monthly_call_allowance=1_000_000)
@@ -185,6 +200,7 @@ def test_usage_reports_month_truthfully():
 
 
 def test_metering_persistence_round_trip(tmp_path):
+    """Verify metering persists to disk and reloads, with buckets older than the ~92-day prune window dropped by design."""
     path = tmp_path / "metering.json"
     rec = MeteringRecorder(path=path)
     rec.record("key_a", "research")
@@ -198,6 +214,7 @@ def test_metering_persistence_round_trip(tmp_path):
 
 
 def test_metering_month_aggregation_ignores_other_months():
+    """Verify month aggregation counts only the requested month's records, across endpoints."""
     rec = MeteringRecorder()
     rec.record("key_a", "research", day="2026-10-02")
     rec.record("key_a", "research", day="2026-10-31")
@@ -215,6 +232,7 @@ def test_metering_month_aggregation_ignores_other_months():
 
 
 def test_internal_key_admitted_through_the_same_gates():
+    """Verify an internal key with API access is admitted through the same gates as a customer key."""
     store = KeyStore()
     _, raw = store.create("ops", {API_ACCESS}, kind="internal")
     client = _client(store=store, metering=MeteringRecorder())
@@ -222,6 +240,7 @@ def test_internal_key_admitted_through_the_same_gates():
 
 
 def test_internal_key_still_needs_api_access():
+    """Verify an internal key without API access still gets 403."""
     store = KeyStore()
     _, raw = store.create("ops-app", {RA_PRO}, kind="internal")
     client = _client(store=store)
@@ -229,6 +248,7 @@ def test_internal_key_still_needs_api_access():
 
 
 def test_internal_usage_lands_in_the_internal_bucket_only():
+    """Verify internal records land only in the internal bucket: the customer (billing) bucket stays untouched while internal usage and totals are recorded."""
     store = KeyStore()
     record, _ = store.create("ops", {API_ACCESS}, kind="internal")
     metering = MeteringRecorder()
@@ -246,6 +266,7 @@ def test_internal_usage_lands_in_the_internal_bucket_only():
 
 
 def test_internal_key_never_trips_an_allowance_gate():
+    """Verify internal usage never trips an allowance gate, however much is recorded."""
     store = KeyStore()
     record, raw = store.create("ops", {API_ACCESS}, kind="internal")
     metering = MeteringRecorder()
@@ -256,6 +277,7 @@ def test_internal_key_never_trips_an_allowance_gate():
 
 
 def test_usage_views_are_stamped_and_class_separate():
+    """Verify each key's usage view is stamped with its own class (customer or internal), counts only its own calls, and internal keys report no allowance or remaining."""
     store = KeyStore()
     cust, cust_raw = store.create(
         "cust", {API_ACCESS}, plan="api_pro", monthly_call_allowance=100_000
@@ -276,6 +298,7 @@ def test_usage_views_are_stamped_and_class_separate():
 
 
 def test_operator_summary_reports_internal_separately(monkeypatch):
+    """Verify the operator telemetry summary reports customer and internal usage as separate classes with their own totals, endpoints, and active keys, and refuses non-operators."""
     monkeypatch.setattr(server_mod.settings.telemetry, "admin_key", "test-admin")
     store = KeyStore()
     cust, _ = store.create("cust", {API_ACCESS})
@@ -302,6 +325,7 @@ def test_operator_summary_reports_internal_separately(monkeypatch):
 
 
 def test_metering_buckets_split_persist_and_sink_stays_customer_only(tmp_path):
+    """Verify the customer and internal buckets split, persist across a reload, and the billing sink only ever sees customer usage."""
     path = tmp_path / "metering.json"
     events = []
     rec = MeteringRecorder(sink=lambda k, e, d: events.append(k), path=path)
@@ -322,6 +346,7 @@ def test_metering_buckets_split_persist_and_sink_stays_customer_only(tmp_path):
 
 
 def test_no_http_route_mints_keys():
+    """Verify no HTTP route mints keys — POST /api/keys is 404/405 anonymously and with a customer key alike; minting is an operator act on the key file."""
     store = KeyStore()
     _, raw = store.create("cust", {API_ACCESS})
     client = _client(store=store)

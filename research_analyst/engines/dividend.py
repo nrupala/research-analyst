@@ -86,6 +86,7 @@ class DividendEngine:
         fundamental: Any = None,
         current_price: float | None = None,
     ) -> DividendAnalysis:
+        """Run the full dividend analysis for one ticker: yields from the dividend rate and price (with ETF and info-yield fallbacks), growth, consistency, safety, yield context, and attractiveness, recording data gaps where inputs are missing."""
         dd = dividend_data
         result = DividendAnalysis(
             ticker=dd.ticker,
@@ -214,6 +215,7 @@ class DividendEngine:
     # ------------------------------------------------------------------
 
     def _compute_growth(self, annual: dict[int, float], result: DividendAnalysis) -> None:
+        """Fill in 1-year dividend growth and 3- and 5-year CAGRs from complete annual dividend totals; records a data gap when fewer than two complete years exist."""
         items = self._complete_years(annual)
         if len(items) < 2:
             result.data_gaps.append("Insufficient complete dividend years for growth rates.")
@@ -297,6 +299,7 @@ class DividendEngine:
     def _recent_dividend_statements(
         financials: list[FinancialStatement], max_years: int = 3
     ) -> list[FinancialStatement]:
+        """Return the most recent statements (newest first, up to max_years) that show dividends paid, falling back to the single newest statement when none paid."""
         if not financials:
             return []
         ordered = sorted(financials, key=lambda f: f.period_end_date or date.min, reverse=True)
@@ -308,6 +311,7 @@ class DividendEngine:
     # ------------------------------------------------------------------
 
     def _compute_consistency(self, annual: dict[int, float], result: DividendAnalysis) -> None:
+        """Measure dividend consistency from complete annual totals: the consecutive increase streak ending at the latest year (0.1% tolerance) and whether a cut occurred in the last 15 years, with years since that cut."""
         items = self._complete_years(annual)
         if len(items) < 2:
             return
@@ -342,6 +346,7 @@ class DividendEngine:
     # ------------------------------------------------------------------
 
     def _compute_safety(self, result: DividendAnalysis, fundamental: Any) -> None:
+        """Score dividend safety out of 100 by blending FCF coverage (40 points), EPS payout ratio (30, skipped for ETFs), increase streak and cut history (20), and the remaining balance-sheet component."""
         earned = 0.0
         possible = 0.0
 
@@ -416,6 +421,7 @@ class DividendEngine:
 
     @staticmethod
     def _safety_grade(score: float) -> str:
+        """Map a numeric safety score to its grade label: Very Safe at 80+, Safe 65+, Borderline 50+, At Risk 35+, otherwise Unsafe."""
         if score >= 80:
             return "Very Safe"
         if score >= 65:
@@ -428,6 +434,7 @@ class DividendEngine:
 
     @staticmethod
     def _cap_grade(current: str, ceiling: str) -> str:
+        """Cap a safety grade at a ceiling grade: return the worse of the two when both are known grades, otherwise return the current grade unchanged."""
         if current not in _GRADE_ORDER or ceiling not in _GRADE_ORDER:
             return current
         return ceiling if _GRADE_ORDER.index(current) > _GRADE_ORDER.index(ceiling) else current
@@ -442,6 +449,7 @@ class DividendEngine:
         macro: MacroSnapshot | None,
         peers: list[Competitor] | None,
     ) -> None:
+        """Put the current yield in context: spread over the macro snapshot's 10Y Treasury yield, and the median peer yield with an above/below/in-line comparison."""
         ten_y = getattr(macro, "us_10y_yield", None) if macro else None
         if ten_y is not None:
             result.us_10y_yield = ten_y
@@ -473,6 +481,7 @@ class DividendEngine:
     # ------------------------------------------------------------------
 
     def _compute_attractiveness(self, result: DividendAnalysis) -> None:
+        """Rate dividend attractiveness from the yield's spread over the 10Y Treasury and the safety grade, screening first for yield-trap risk (high yield with weak safety) and writing a plain-language rationale."""
         cy = result.current_yield
         if cy is None:
             result.attractiveness_rating = "Unrated"
@@ -534,6 +543,7 @@ class DividendEngine:
 
     @staticmethod
     def _no_dividend_context(financials: list[FinancialStatement], fundamental: Any) -> str:
+        """Explain a non-payer's capital return in one sentence: buybacks when the latest statement shows repurchases, reinvestment when revenue growth exceeds 12%, otherwise retained earnings."""
         latest = None
         if financials:
             latest = sorted(financials, key=lambda f: f.period_end_date or date.min, reverse=True)[
@@ -564,6 +574,7 @@ class DividendEngine:
     def _add_assumptions(
         self, dd: DividendData, price: float | None, result: DividendAnalysis
     ) -> None:
+        """Append the assumption records that document how the headline dividend figures were derived: yield basis and price, FCF payout window, safety-score blend, and dividend-history coverage."""
         if result.current_yield is not None and price:
             basis = "forward dividend rate / price" if dd.dividend_rate else "trailing rate / price"
             result.assumptions.append(

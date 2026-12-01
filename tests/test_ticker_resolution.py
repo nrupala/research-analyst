@@ -35,6 +35,7 @@ from research_analyst.resolver import resolve_subject
 
 
 def _provider_with_info(info: dict) -> MarketDataProvider:
+    """Build a market-data provider whose yfinance ticker lookup returns the given info dict, with the disk cache bypassed."""
     p = MarketDataProvider()
     # Bypass the disk cache in tests.
     p._cache = MagicMock()
@@ -50,18 +51,21 @@ def _provider_with_info(info: dict) -> MarketDataProvider:
 
 async def test_unresolvable_ticker_raises():
     # Sparse dict yfinance returns for a bogus symbol: no name, no price.
+    """Verify a sparse info dict with neither name nor price raises the could-not-resolve error."""
     p = _provider_with_info({"trailingPegRatio": None, "maxAge": 1})
     with pytest.raises(ValueError, match="Could not resolve ticker"):
         await p.get_company_profile("ZZZQQXX")
 
 
 async def test_empty_info_raises():
+    """Verify an empty info dict raises the resolution error."""
     p = _provider_with_info({})
     with pytest.raises(ValueError):
         await p.get_company_profile("NOPE")
 
 
 async def test_resolves_with_name_only():
+    """Verify a profile resolves from a name alone (no price)."""
     p = _provider_with_info({"longName": "Apple Inc.", "quoteType": "EQUITY"})
     prof = await p.get_company_profile("AAPL")
     assert prof.name == "Apple Inc."
@@ -69,6 +73,7 @@ async def test_resolves_with_name_only():
 
 async def test_resolves_with_price_only():
     # No name, but a real price -> still a valid listing.
+    """Verify a profile resolves from a real price alone (no name) — still a valid listing."""
     p = _provider_with_info({"regularMarketPrice": 123.45, "quoteType": "EQUITY"})
     prof = await p.get_company_profile("THINLY")
     assert prof.ticker == "THINLY"
@@ -76,6 +81,7 @@ async def test_resolves_with_price_only():
 
 async def test_international_ticker_resolves():
     # RY.TO-style international listing: name + price + non-USD currency.
+    """Verify an international listing (RY.TO shape: name, price, CAD, Toronto exchange) resolves with its currency and name."""
     p = _provider_with_info({
         "longName": "Royal Bank of Canada",
         "quoteType": "EQUITY",
@@ -94,6 +100,7 @@ async def test_international_ticker_resolves():
 # ---------------------------------------------------------------------------
 
 def test_alias_infy_resolves_to_nse():
+    """Verify the INFY alias resolves to INFY.NS with INR currency."""
     r = resolve_subject("INFY", [])
     assert r.status == "resolved"
     assert r.resolved.symbol == "INFY.NS"
@@ -101,12 +108,14 @@ def test_alias_infy_resolves_to_nse():
 
 
 def test_alias_icici_maps_to_icicibank_nse():
+    """Verify the ICICI alias (case-normalized) resolves to ICICIBANK.NS."""
     r = resolve_subject("icici", [])  # normalized to upper before lookup
     assert r.status == "resolved"
     assert r.resolved.symbol == "ICICIBANK.NS"
 
 
 def test_bare_symbol_suggests_ns():
+    """Verify a bare Indian symbol is ambiguous with an NSE candidate and a did-you-mean note, not silently resolved."""
     r = resolve_subject("ICICIBANK", [])
     assert r.status == "ambiguous"
     assert r.candidates and r.candidates[0].symbol == "ICICIBANK.NS"
@@ -114,11 +123,13 @@ def test_bare_symbol_suggests_ns():
 
 
 def test_explicit_suffix_still_resolves():
+    """Verify a ticker with an explicit exchange suffix resolves as given."""
     r = resolve_subject("TECHM.BO", [])
     assert r.status == "resolved"
     assert r.resolved.symbol == "TECHM.BO"
 
 
 def test_name_query_not_suggested_as_ns():
+    """Verify a free-text company name is reported not found, never suggested as an NSE symbol."""
     r = resolve_subject("some random company", [])
     assert r.status == "not_found"

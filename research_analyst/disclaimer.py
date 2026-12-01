@@ -60,6 +60,7 @@ DISCLAIMER_FULL = (
 
 
 def render_footer(fmt: str = "text") -> str:
+    """Render the short disclaimer as a report footer in text, markdown, or HTML form; an unknown format raises ValueError."""
     if fmt == "text":
         return f"\n{'-' * 80}\n{DISCLAIMER_SHORT}"
     elif fmt == "markdown":

@@ -36,6 +36,7 @@ from research_analyst.reports.comparative_renderer import render_html, render_ma
 
 
 def _price_metric(values):
+    """Build a non-rankable current-price metric comparison with the given per-ticker values."""
     return MetricComparison(
         key="current_price", label="Current price", dimension="Valuation",
         unit="price", higher_is_better=True, rankable=False, source="test",
@@ -44,6 +45,7 @@ def _price_metric(values):
 
 
 def _report(tickers, currencies, values):
+    """Build a comparative-report fixture over the given tickers, currencies, and price values."""
     return ComparativeReport(
         requested_tickers=tickers,
         tickers=tickers,
@@ -55,6 +57,7 @@ def _report(tickers, currencies, values):
 
 
 def test_comparative_renders_per_ticker_currency_md_and_html():
+    """Verify comparative markdown and HTML each render every ticker's price in its own currency (dollars for AAPL, rupees for Reliance)."""
     rpt = _report(
         ["AAPL", "RELIANCE.NS"],
         {"AAPL": "USD", "RELIANCE.NS": "INR"},
@@ -69,6 +72,7 @@ def test_comparative_renders_per_ticker_currency_md_and_html():
 
 
 def test_comparative_us_only_is_dollar_only():
+    """Verify an all-US comparison renders dollars only, with no rupee sign anywhere."""
     rpt = _report(
         ["AAPL", "MSFT"],
         {"AAPL": "USD", "MSFT": "USD"},
@@ -80,6 +84,7 @@ def test_comparative_us_only_is_dollar_only():
 
 
 def _resp(ticker, currency):
+    """Build a minimal research-response fixture for a ticker in a reporting currency."""
     return ResearchResponse(
         ticker=ticker,
         security_type=SecurityType.EQUITY,
@@ -92,5 +97,6 @@ def _resp(ticker, currency):
 
 
 def test_build_comparative_report_maps_currency():
+    """Verify building a comparative report maps each ticker to its own reporting currency."""
     rpt = build_comparative_report([_resp("AAPL", "USD"), _resp("RELIANCE.NS", "INR")])
     assert rpt.currencies == {"AAPL": "USD", "RELIANCE.NS": "INR"}

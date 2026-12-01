@@ -31,6 +31,7 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
+/** Load app.js into a fresh DOM shim (an element class with id registry and a Set-backed classList) and return the app context for assertions. */
 function loadApp() {
   const registry = new Map();
   class El {
@@ -82,6 +83,7 @@ function loadApp() {
 }
 
 const tests = [];
+/** Register a named test case with the file's test runner. */
 const test = (name, fn) => tests.push({ name, fn });
 
 test("humanReportType maps known types to friendly labels", () => {

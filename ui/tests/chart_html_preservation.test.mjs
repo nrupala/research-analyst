@@ -51,6 +51,7 @@ const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 // app.js builds its `dom` map from getElementById at load and attaches
 // listeners, so every referenced id must resolve to *something*. mdToHTML
 // itself is pure string work; we only need the module to load without throwing.
+/** Load app.js into a fresh DOM shim (an element class with id registry where getElementById never returns null) and return the app context for assertions. */
 function loadApp() {
   const registry = new Map();
   class El {
@@ -133,6 +134,7 @@ const FIXTURE = [
 
 // ---- Tiny runner (mirrors the other ui/tests/*.test.mjs) ----
 const tests = [];
+/** Register a named test case with the file's test runner. */
 const test = (name, fn) => tests.push({ name, fn });
 
 test("app.js exposes a callable mdToHTML", () => {

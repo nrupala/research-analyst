@@ -60,24 +60,29 @@ PTAX_ROWS = [{"data": "15/10/2026", "valor": "5.0521"}]
 
 
 def test_parse_selic_skips_future_strip():
+    """Verify Selic parsing skips the future-dated strip and returns today's rate."""
     assert parse_sgs_payload(SELIC_STRIP, today=TODAY) == (TODAY, 13.75)
 
 
 def test_parse_selic_range_takes_newest_not_first():
+    """Verify range parsing takes the newest observation, not the first row."""
     assert parse_sgs_payload(SELIC_RANGE, today=TODAY) == (TODAY, 13.75)
 
 
 def test_parse_all_future_is_missing_not_current():
+    """Verify a payload whose rows are all future-dated parses as missing, never as a current value."""
     future_only = [{"data": "04/11/2026", "valor": "13.75"}]
     assert parse_sgs_payload(future_only, today=TODAY) is None
 
 
 def test_parse_ipca_and_ptax_goldens():
+    """Verify the IPCA and PTAX golden payloads parse to their published values and dates."""
     assert parse_sgs_payload(IPCA_ROWS, today=TODAY) == (date(2026, 9, 1), 4.58)
     assert parse_sgs_payload(PTAX_ROWS, today=TODAY) == (date(2026, 10, 15), 5.0521)
 
 
 def test_parse_skips_junk_and_disorder():
+    """Verify parsing skips null values and unparseable dates, tolerates out-of-order rows, and returns None for empty or non-list payloads."""
     rows = [
         {"data": "15/10/2026", "valor": "5.0521"},
         {"data": "14/10/2026", "valor": None},
@@ -90,6 +95,7 @@ def test_parse_skips_junk_and_disorder():
 
 
 def _fake_fetch_factory(by_series):
+    """Build a fake BCB series fetcher serving the given per-series payloads, raising where a payload is an exception."""
     def fake(base_url, series, recent):
         result = by_series[series]
         if isinstance(result, Exception):
@@ -100,6 +106,7 @@ def _fake_fetch_factory(by_series):
 
 
 def test_provider_assembles_all_series(monkeypatch):
+    """Verify the BCB provider assembles Selic, IPCA, and USD/BRL PTAX into one macro result."""
     monkeypatch.setattr(
         bcb,
         "_fetch_series",
@@ -119,6 +126,7 @@ def test_provider_assembles_all_series(monkeypatch):
 
 
 def test_provider_degrades_per_series(monkeypatch):
+    """Verify a failing series degrades to missing while the other series still populate."""
     monkeypatch.setattr(
         bcb,
         "_fetch_series",
@@ -137,6 +145,7 @@ def test_provider_degrades_per_series(monkeypatch):
 
 
 def test_population_fills_snapshot_as_fractions(monkeypatch):
+    """Verify first-source population fills the snapshot's BCB fields as fractions (FX as published) with the Banco Central provenance."""
     monkeypatch.setattr(
         bcb,
         "_fetch_series",

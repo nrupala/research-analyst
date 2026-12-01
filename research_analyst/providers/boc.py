@@ -108,6 +108,7 @@ class BankOfCanadaProvider:
     """Async facade over the Valet API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create a Bank of Canada provider rooted at the given base URL or the configured BoC endpoint."""
         self._base_url = (base_url or settings.market.boc_base_url).rstrip("/")
 
     async def get_latest_rates(self) -> BocRates | None:

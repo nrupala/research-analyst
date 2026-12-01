@@ -54,6 +54,7 @@ GENERATED = datetime(2026, 10, 15, 12, 0, tzinfo=UTC)
 
 
 def _response(ticker: str) -> ResearchResponse:
+    """Build a canned research response fixture with a base-case valuation for the given ticker."""
     scenario = ValuationScenario(
         scenario_type=ScenarioType.BASE, label="Base Case", assumptions=[],
         revenue_growth=0.08, operating_margin=0.25,
@@ -88,14 +89,17 @@ def _response(ticker: str) -> ResearchResponse:
 
 class _StubOrchestrator:
     def __init__(self):
+        """Create a stub orchestrator that records the requests it receives."""
         self.requests = []
 
     async def run(self, request):
+        """Stub orchestrator run: record the request and return the canned response for its ticker."""
         self.requests.append(request)
         return _response(request.ticker)
 
 
 def _client(store=None, scenarios=None, metering=None, orchestrator=None):
+    """Build a test client wired with the given key store, scenario store, metering, and orchestrator (stub by default) and a permissive rate limiter."""
     app = create_app(
         orchestrator=orchestrator or _StubOrchestrator(),
         rate_limiter=_IPRateLimiter(rate=1000, burst=1000),
@@ -107,6 +111,7 @@ def _client(store=None, scenarios=None, metering=None, orchestrator=None):
 
 
 def _key(store: KeyStore) -> tuple[str, str]:
+    """Create an API-access key on the api_pro plan, returning its record id and raw key."""
     record, raw = store.create("api", {API_ACCESS}, plan="api_pro")
     return record.key_id, raw
 
@@ -117,6 +122,7 @@ def _key(store: KeyStore) -> tuple[str, str]:
 
 
 def test_store_crud_and_token_lookup(tmp_path):
+    """Verify the scenario store's CRUD: create, per-key listing, share-token lookup, foreign delete refused, owner delete removes the token."""
     store = ScenarioStore(path=tmp_path / "scenarios.json")
     s = store.create(key_id="k1", name="Base", ticker="AAPL", report_type=None,
                      timeframe="1Y", custom_assumptions={"g": 1})
@@ -131,6 +137,7 @@ def test_store_crud_and_token_lookup(tmp_path):
 
 
 def test_store_persistence_round_trip(tmp_path):
+    """Verify scenarios persist to disk and a fresh store over the same file finds the share token."""
     path = tmp_path / "scenarios.json"
     store = ScenarioStore(path=path)
     s = store.create(key_id="k1", name="Base", ticker="AAPL", report_type=None,
@@ -141,6 +148,7 @@ def test_store_persistence_round_trip(tmp_path):
 
 
 def test_store_per_key_cap(tmp_path):
+    """Verify the per-key scenario cap: creating beyond MAX_SCENARIOS_PER_KEY returns None."""
     store = ScenarioStore(path=tmp_path / "scenarios.json")
     for i in range(MAX_SCENARIOS_PER_KEY):
         assert store.create(key_id="k1", name=f"s{i}", ticker="AAPL",
@@ -156,12 +164,14 @@ def test_store_per_key_cap(tmp_path):
 
 
 def test_dormant_without_key_store():
+    """Verify the scenario endpoints answer 503 when no key store is configured."""
     client = _client(store=None)
     assert client.post("/api/scenarios", json={"name": "x", "ticker": "AAPL"}).status_code == 503
     assert client.get("/api/research/shared/whatever").status_code == 503
 
 
 def test_key_required_and_validated():
+    """Verify scenario creation requires a valid key (401 without or with a bogus one) and validates the body (empty name and over-long ticker get 400)."""
     store = KeyStore()
     _, raw = _key(store)
     client = _client(store=store, scenarios=ScenarioStore())
@@ -178,6 +188,7 @@ def test_key_required_and_validated():
 
 
 def test_create_list_share_delete_flow():
+    """Verify the full scenario flow: create returns 201 with a share path, listing is per-key isolated, the share link replays the saved assumptions without a key and meters to the owner, formats ride the link, and only the owner can delete (which kills the link)."""
     store = KeyStore()
     owner_id, raw = _key(store)
     _, other_raw = _key(store)
@@ -227,6 +238,7 @@ def test_create_list_share_delete_flow():
 
 
 def test_unknown_share_token_404():
+    """Verify an unknown share token returns 404."""
     store = KeyStore()
     _key(store)
     client = _client(store=store, scenarios=ScenarioStore())

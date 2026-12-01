@@ -211,6 +211,7 @@ class ResearchOrchestrator:
     """
 
     def __init__(self) -> None:
+        """Wire the orchestrator's collaborators: the market-data and technical providers, the fundamental, dividend, ETF, technical, macro, competitor, valuation, and risk engines, and the report renderer."""
         self._market = MarketDataProvider()
         self._technical_provider = TechnicalProvider()
         self._fundamental_engine = FundamentalEngine()
@@ -694,9 +695,11 @@ class ResearchOrchestrator:
         )
 
     async def _fetch_yf_financials(self, ticker: str) -> list[FinancialStatement]:
+        """Fetch financial statements for a ticker from the market-data provider (the Yahoo Finance-backed path)."""
         return await self._market.get_financials(ticker)
 
     async def _fetch_sec_financials(self, ticker: str) -> list[FinancialStatement]:
+        """Fetch financials from SEC EDGAR via a short-lived provider; any failure is logged and yields an empty list so other sources still run."""
         try:
             async with SECEdgarProvider() as sec:
                 return await sec.get_financials(ticker)
@@ -707,6 +710,7 @@ class ResearchOrchestrator:
     async def _fetch_cvm_financials(
         self, ticker: str, company_name: str
     ) -> list[FinancialStatement]:
+        """Fetch financials from Brazil's CVM via a short-lived provider; any failure is logged and yields an empty list so other sources still run."""
         try:
             async with CVMProvider() as cvm:
                 return await cvm.get_financials(ticker, company_name)
@@ -717,6 +721,7 @@ class ResearchOrchestrator:
     async def _fetch_edinet_financials(
         self, ticker: str
     ) -> list[FinancialStatement]:
+        """Fetch financials from Japan's EDINET via a short-lived provider; any failure is logged and yields an empty list so other sources still run."""
         try:
             async with EDINETProvider() as edinet:
                 return await edinet.get_financials(ticker)
@@ -725,12 +730,14 @@ class ResearchOrchestrator:
             return []
 
     async def _fetch_estimates(self, ticker: str) -> AnalystEstimates | None:
+        """Fetch analyst estimates for a ticker, returning None when the provider call fails."""
         try:
             return await self._market.get_analyst_estimates(ticker)
         except Exception:
             return None
 
     async def _fetch_peers(self, ticker: str) -> tuple[list[Competitor], PeerSetProvenance | None]:
+        """Fetch sector peers with their provenance, capped by the configured maximum; failures are logged and yield no peers and no provenance."""
         try:
             peers, provenance = await self._market.get_sector_peers_with_provenance(
                 ticker, max_peers=settings.analysis.max_competitors
@@ -741,6 +748,7 @@ class ResearchOrchestrator:
             return [], None
 
     async def _fetch_macro(self) -> Any:
+        """Fetch the macro snapshot, returning None (logged) when the provider call fails."""
         try:
             return await self._market.get_macro_snapshot()
         except Exception as e:
@@ -748,12 +756,14 @@ class ResearchOrchestrator:
             return None
 
     async def _fetch_holders(self, ticker: str) -> list[InstitutionalHolder]:
+        """Fetch institutional holders for a ticker, returning an empty list when the provider call fails."""
         try:
             return await self._market.get_institutional_holders(ticker)
         except Exception:
             return []
 
     async def _fetch_dividends(self, ticker: str) -> Any:
+        """Fetch dividend data for a ticker from the market-data provider."""
         return await self._market.get_dividend_data(ticker)
 
     # ------------------------------------------------------------------

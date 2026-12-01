@@ -76,18 +76,21 @@ def bump(current: str, part: str) -> str:
 
 
 def update_init(new_version: str) -> None:
+    """Rewrite the __version__ assignment in the package __init__ to the new version."""
     content = INIT_FILE.read_text()
     content = re.sub(r'__version__\s*=\s*"[^"]+"', f'__version__ = "{new_version}"', content)
     INIT_FILE.write_text(content)
 
 
 def update_pyproject(new_version: str) -> None:
+    """Rewrite the first version assignment in pyproject.toml to the new version."""
     content = PYPROJECT.read_text()
     content = re.sub(r'version\s*=\s*"[^"]+"', f'version = "{new_version}"', content, count=1)
     PYPROJECT.write_text(content)
 
 
 def update_manifest(new_version: str) -> None:
+    """Set the version field in the UI manifest JSON when the manifest exists."""
     if MANIFEST.exists():
         import json
         data = json.loads(MANIFEST.read_text())
@@ -160,6 +163,7 @@ def update_changelog(old_version: str, new_version: str) -> None:
 
 
 def main() -> None:
+    """Run a major, minor, or patch version bump: update the package version, pyproject, UI manifest, file headers, and changelog, then print the release commands to run."""
     if len(sys.argv) != 2 or sys.argv[1] not in ("major", "minor", "patch"):
         print("Usage: python scripts/bump_version.py [major|minor|patch]")
         sys.exit(1)

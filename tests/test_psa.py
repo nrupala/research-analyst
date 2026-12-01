@@ -51,11 +51,13 @@ LFS_ROWS = json.loads((FIXTURES / "psa_lfs.json").read_text())
 
 
 def test_newest_year_resolves_per_table_codes():
+    """Verify the newest year resolves per table with each table's own year code."""
     assert _newest_year(CPI_META) == ("7", 2026)
     assert _newest_year(LFS_META) == ("21", 2026)
 
 
 def test_month_codes_skip_averages():
+    """Verify month-code extraction yields the 12 real months, excluding the average/annual pseudo-periods in both table dialects."""
     cpi_months = _month_codes(CPI_META, "Period")
     assert len(cpi_months) == 12  # 'Ave' excluded
     assert cpi_months["8"] == 9  # Sep
@@ -65,6 +67,7 @@ def test_month_codes_skip_averages():
 
 
 def test_parse_cpi_takes_newest_present_month():
+    """Verify CPI row parsing takes the newest present month (September 2026, 7.2%)."""
     months = _month_codes(CPI_META, "Period")
     assert parse_rows(CPI_ROWS, 2026, months, ("Year", "Period")) == (
         date(2026, 9, 1),
@@ -73,6 +76,7 @@ def test_parse_cpi_takes_newest_present_month():
 
 
 def test_parse_lfs_takes_newest_present_month():
+    """Verify labour-force row parsing takes the newest present month (August 2026, 5.269% unemployment)."""
     months = _month_codes(LFS_META, "Month")
     assert parse_rows(LFS_ROWS, 2026, months, ("Year", "Month")) == (
         date(2026, 8, 1),
@@ -81,6 +85,7 @@ def test_parse_lfs_takes_newest_present_month():
 
 
 def _fake_transport(fail_table: str | None = None):
+    """Build fake PSA transport functions serving the recorded CPI and labour-force metadata and rows, optionally failing one named table."""
     def fake_get(base_url, path):
         if path == fail_table:
             raise OSError("boom")
@@ -93,6 +98,7 @@ def _fake_transport(fail_table: str | None = None):
 
 
 async def _macro(monkeypatch, fail_table=None):
+    """Run the PSA provider against the fake transport (optionally with one dead table) and return its macro result."""
     fake_get, fake_post = _fake_transport(fail_table)
     monkeypatch.setattr(psa_module, "_get_json", fake_get)
     monkeypatch.setattr(psa_module, "_post_query", fake_post)
@@ -100,6 +106,7 @@ async def _macro(monkeypatch, fail_table=None):
 
 
 def test_provider_assembles_both_series(monkeypatch):
+    """Verify the PSA provider assembles CPI and unemployment from both tables with their as-of dates."""
     macro = asyncio.run(_macro(monkeypatch))
     assert macro is not None
     assert macro.cpi_yoy_pct == 7.2
@@ -109,6 +116,7 @@ def test_provider_assembles_both_series(monkeypatch):
 
 
 def test_provider_tolerates_one_dead_table(monkeypatch):
+    """Verify one dead table leaves its field missing while the other series still populates."""
     macro = asyncio.run(_macro(monkeypatch, fail_table=psa_module.CPI_TABLE))
     assert macro is not None
     assert macro.cpi_yoy_pct is None
@@ -116,6 +124,7 @@ def test_provider_tolerates_one_dead_table(monkeypatch):
 
 
 def test_provider_none_when_both_tables_dead(monkeypatch):
+    """Verify the PSA provider returns None when both tables fail."""
     def dead(base_url, path, *args):
         raise OSError("boom")
 
@@ -134,6 +143,7 @@ from research_analyst.providers import market_data as market_data_module  # noqa
 
 
 def test_population_fills_psa_as_fractions(monkeypatch):
+    """Verify first-source population fills the snapshot's PSA fields as fractions (percent divided by 100) with dates and the OpenSTAT provenance name."""
     fake_get, fake_post = _fake_transport()
     monkeypatch.setattr(psa_module, "_get_json", fake_get)
     monkeypatch.setattr(psa_module, "_post_query", fake_post)

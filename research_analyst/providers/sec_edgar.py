@@ -123,6 +123,7 @@ class _TokenBucket:
     __slots__ = ("_rate", "_max_tokens", "_tokens", "_last_refill")
 
     def __init__(self, rate: float, max_tokens: float | None = None) -> None:
+        """Create a token bucket refilling at the given rate per second, starting full; capacity defaults to one second's worth of tokens."""
         self._rate = rate
         self._max_tokens = max_tokens or rate
         self._tokens = self._max_tokens
@@ -152,16 +153,19 @@ class _LRUCache:
     """
 
     def __init__(self, maxsize: int = 256) -> None:
+        """Create an LRU cache holding at most maxsize entries (256 by default)."""
         self._cache: OrderedDict[str, Any] = OrderedDict()
         self._maxsize = maxsize
 
     def get(self, key: str) -> Any | None:
+        """Return the cached value for a key and mark it most-recently used, or None on a miss."""
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
         return None
 
     def put(self, key: str, value: Any) -> None:
+        """Store a value under a key, evicting the least-recently used entry first when the cache is full."""
         if key in self._cache:
             self._cache.move_to_end(key)
         else:
@@ -180,6 +184,7 @@ class SECEdgarProvider:
     """
 
     def __init__(self) -> None:
+        """Create an SEC EDGAR provider from the SEC settings, with a rate-limit token bucket, a 512-entry CIK cache, and a semaphore capping concurrent requests at five."""
         self._cfg = settings.sec
         self._client: httpx.AsyncClient | None = None
         self._rate_limiter = _TokenBucket(rate=self._cfg.rate_limit_rps)
@@ -187,6 +192,7 @@ class SECEdgarProvider:
         self._semaphore = asyncio.Semaphore(5)  # Max 5 concurrent requests
 
     async def __aenter__(self) -> SECEdgarProvider:
+        """Open the provider's HTTP client with the configured SEC user agent and timeout, and return the provider."""
         self._client = httpx.AsyncClient(
             headers={"User-Agent": self._cfg.user_agent, "Accept": "application/json"},
             timeout=httpx.Timeout(self._cfg.request_timeout),
@@ -195,6 +201,7 @@ class SECEdgarProvider:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
+        """Close the provider's HTTP client if one is open."""
         if self._client:
             await self._client.aclose()
             self._client = None

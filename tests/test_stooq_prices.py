@@ -59,6 +59,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _load(name: str) -> str:
+    """Load a recorded Stooq fixture file by name as text."""
     return (FIXTURES / name).read_text()
 
 
@@ -68,6 +69,7 @@ def _load(name: str) -> str:
 
 
 def test_symbol_mapping_us():
+    """Verify US tickers map to lowercase Stooq symbols with the .us suffix."""
     assert stooq_symbol("AAPL") == "aapl.us"
     assert stooq_symbol("MSFT") == "msft.us"
     assert stooq_symbol("aapl") == "aapl.us"
@@ -76,6 +78,7 @@ def test_symbol_mapping_us():
 def test_symbol_mapping_unmapped_markets_stay_missing():
     # No live-verified Stooq mapping exists for these markets yet, so
     # the symbol is None — the price stays missing, never guessed.
+    """Verify tickers from markets with no live-verified Stooq mapping (Toronto, London, Xetra, Tokyo) map to None — the price stays missing, never guessed."""
     assert stooq_symbol("RY.TO") is None
     assert stooq_symbol("VOD.L") is None
     assert stooq_symbol("SAP.DE") is None
@@ -88,6 +91,7 @@ def test_symbol_mapping_unmapped_markets_stay_missing():
 
 
 def test_parse_recorded_head_fixture():
+    """Verify the recorded AAPL daily CSV parses to 12 bars spanning the fixture's dates with the right latest close."""
     bars = parse_daily_csv(_load("stooq_aapl_us_head.csv"))
     assert len(bars) == 12
     assert bars[-1].date == date(2025, 2, 14)
@@ -96,6 +100,7 @@ def test_parse_recorded_head_fixture():
 
 
 def test_parse_split_window_shows_split_and_dividend_adjustment():
+    """Verify the split-window fixture shows Stooq closes are split- and dividend-adjusted: no 4x jump across the 4:1 split and the pre-split close sits below the split-only value."""
     bars = parse_daily_csv(_load("stooq_aapl_us_split_window.csv"))
     by_date = {b.date: b for b in bars}
     pre = by_date[date(2020, 8, 28)]  # last close before the 4:1 split
@@ -109,6 +114,7 @@ def test_parse_split_window_shows_split_and_dividend_adjustment():
 
 
 def test_parse_non_csv_bodies_yield_no_data():
+    """Verify access-denied text, challenge HTML, and empty bodies all parse to no bars — never fabricated data."""
     assert parse_daily_csv(_load("stooq_access_denied.txt")) == []
     assert parse_daily_csv(_load("stooq_verify_challenge.html")) == []
     assert parse_daily_csv("") == []
@@ -120,6 +126,7 @@ def test_parse_non_csv_bodies_yield_no_data():
 
 
 def test_challenge_parse_and_solve_recorded_page():
+    """Verify the recorded Stooq verification page parses to its challenge and difficulty, and the proof-of-work solver finds a nonce whose hash meets the difficulty."""
     parsed = parse_challenge(_load("stooq_verify_challenge.html"))
     assert parsed is not None
     challenge, difficulty = parsed
@@ -132,6 +139,7 @@ def test_challenge_parse_and_solve_recorded_page():
 
 
 def test_challenge_absent_on_csv():
+    """Verify a CSV body carries no verification challenge."""
     assert parse_challenge(_load("stooq_aapl_us_head.csv")) is None
 
 
@@ -141,6 +149,7 @@ def test_challenge_absent_on_csv():
 
 
 async def test_provider_history_from_recorded_csv():
+    """Verify the Stooq provider builds a price history from the recorded CSV with the mapped symbol and latest bar."""
     with patch.object(
         stooq_module, "_download_csv_text", return_value=_load("stooq_aapl_us_head.csv")
     ):
@@ -153,6 +162,7 @@ async def test_provider_history_from_recorded_csv():
 
 
 async def test_provider_refused_download_is_missing_not_error():
+    """Verify a refused download yields missing data (None), not an error."""
     with patch.object(
         stooq_module, "_download_csv_text", return_value=_load("stooq_access_denied.txt")
     ):
@@ -160,6 +170,7 @@ async def test_provider_refused_download_is_missing_not_error():
 
 
 async def test_provider_unmapped_market_never_fetches():
+    """Verify an unmapped-market ticker returns None without any download attempt."""
     with patch.object(stooq_module, "_download_csv_text") as dl:
         assert await StooqProvider().get_daily_history("RY.TO") is None
         dl.assert_not_called()
@@ -171,12 +182,14 @@ async def test_provider_unmapped_market_never_fetches():
 
 
 def _provider(tmp_path: Path) -> MarketDataProvider:
+    """Build a market-data provider whose cache is a temp-directory disk cache with a one-hour TTL."""
     provider = MarketDataProvider()
     provider._cache = _DiskCache(tmp_path, ttl_seconds=3600)
     return provider
 
 
 async def test_price_series_served_by_stooq(tmp_path):
+    """Verify the price cascade serves the series from Stooq when Nasdaq returns nothing, labelling the source and treating the single adjusted series' adj_close as its close."""
     provider = _provider(tmp_path)
     with (
         patch.object(nasdaq_module, "_fetch_history_json", return_value=None),
@@ -194,6 +207,7 @@ async def test_price_series_served_by_stooq(tmp_path):
 
 
 async def test_price_series_period_trim(tmp_path):
+    """Verify a short requested period trims the Stooq series while keeping the same end date."""
     provider = _provider(tmp_path)
     with (
         patch.object(nasdaq_module, "_fetch_history_json", return_value=None),
@@ -213,6 +227,7 @@ async def test_price_series_period_trim(tmp_path):
 
 
 def test_stooq_label_gets_stooq_link():
+    """Verify a Stooq source label produces a source record linking to stooq.com."""
     records = _source_records("AAPL", ["Stooq (price data — free end-of-day)"])
     assert len(records) == 1
     assert records[0].url == "https://stooq.com"

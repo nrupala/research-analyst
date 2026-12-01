@@ -57,6 +57,7 @@ class ResearchScreen(Screen):  # type: ignore[misc]  # textual not installed in 
     ]
 
     def compose(self) -> ComposeResult:
+        """Build the screen layout: title, ticker input and report-type selector, run/export buttons, status line, markdown report view, and footer."""
         with Vertical(id="controls"):
             yield Label("Research Analyst — Terminal", id="title")
             with Horizontal(id="inputs"):
@@ -75,18 +76,22 @@ class ResearchScreen(Screen):  # type: ignore[misc]  # textual not installed in 
         yield Footer()
 
     async def on_mount(self) -> None:
+        """Focus the ticker input when the screen mounts."""
         self.query_one("#ticker", Input).focus()
 
     async def action_run(self) -> None:
+        """Handle the run action (Ctrl+R) by running the research flow."""
         await self._run()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Dispatch button presses: run starts the research flow, export starts the export flow, each as a background task."""
         if event.button.id == "run":
             asyncio.create_task(self._run())
         elif event.button.id == "export":
             asyncio.create_task(self._export())
 
     async def _run(self) -> None:
+        """Run research for the entered ticker and selected report type, rendering the joined reports into the markdown view; errors surface in the status line instead of crashing the app."""
         ticker = self.query_one("#ticker", Input).value.strip()
         if not ticker:
             self.query_one("#status", Static).update("Enter a ticker first.")
@@ -104,6 +109,7 @@ class ResearchScreen(Screen):  # type: ignore[misc]  # textual not installed in 
             status.update(f"Error: {type(e).__name__}: {e}")
 
     async def _export(self) -> None:
+        """Write the currently displayed report markdown to a report-<TICKER>.md file in the working directory; reports a status message when nothing has been run yet."""
         md = self.query_one("#report", Markdown)
         source = getattr(md, "source", "") or ""
         if not source:
@@ -132,8 +138,10 @@ class ResearchApp(App[None]):  # type: ignore[misc]  # textual not installed in 
     """
 
     def on_mount(self) -> None:
+        """Push the research screen when the app mounts."""
         self.push_screen(ResearchScreen())
 
 
 def run_app() -> None:
+    """Launch the terminal UI application."""
     ResearchApp().run()

@@ -73,6 +73,7 @@ class ResearchRequest(BaseModel):
     @field_validator("ticker", "compare_tickers", mode="before")
     @classmethod
     def _uppercase_tickers(cls, v: Any) -> Any:
+        """Normalize ticker input before validation: uppercase and trim a single ticker, or each non-empty entry of a ticker list."""
         if isinstance(v, str):
             return v.strip().upper()
         if isinstance(v, list):
@@ -628,6 +629,7 @@ class PeerSetProvenance(BaseModel):
 
     @property
     def coverage_note(self) -> str:
+        """Describe peer-universe coverage in one note: map version and hash, how many expected peers resolved, and which expected peers are missing (named, not silently dropped)."""
         n, m = len(self.resolved_tickers), len(self.expected_tickers)
         note = (
             f"Peer universe v{self.map_version} (map hash {self.map_hash}): "

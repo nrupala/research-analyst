@@ -45,10 +45,12 @@ from research_analyst.models import (
 
 
 def _history(per_year: dict[int, float]) -> list[DividendPayment]:
+    """Build dividend-payment fixtures from a per-year amount map (mid-June ex-dates, chronological)."""
     return [DividendPayment(ex_date=date(y, 6, 15), amount=a) for y, a in sorted(per_year.items())]
 
 
 def _stmt(**kw) -> FinancialStatement:
+    """Build a minimal annual financial-statement fixture with overridable fields."""
     base = dict(period="FY2025", period_end_date=date(2025, 12, 31), is_annual=True)
     base.update(kw)
     return FinancialStatement(**base)
@@ -59,6 +61,7 @@ PAYER_HISTORY = {y: round(1.08 ** (y - 2018), 4) for y in range(2018, 2026)}
 
 
 def test_payer_full_analysis():
+    """Verify the full payer analysis: yields (current, trailing, 5y average normalized from percent), payout ratios on EPS and FCF, coverage multiples, and growth rates all match the fixture arithmetic."""
     engine = DividendEngine()
     dd = DividendData(
         ticker="KO",
@@ -125,6 +128,7 @@ def test_payer_full_analysis():
 
 
 def test_low_yield_below_treasury_is_unattractive():
+    """Verify a 2% yield against a 4.3% risk-free rate gives a negative spread and an Unattractive (income) rating."""
     engine = DividendEngine()
     dd = DividendData(
         ticker="LOWY",
@@ -149,6 +153,7 @@ def test_low_yield_below_treasury_is_unattractive():
 
 
 def test_yield_trap_screen():
+    """Verify the yield-trap screen: high yield with sub-1x FCF coverage and a recent cut grades the safety at-risk and rates it Yield-Trap Risk."""
     engine = DividendEngine()
     # High yield but thin coverage + recent cut → should screen as a trap
     hist = {2021: 2.0, 2022: 2.0, 2023: 2.0, 2024: 1.2, 2025: 1.2}  # cut in 2024
@@ -178,6 +183,7 @@ def test_yield_trap_screen():
 
 
 def test_non_payer_buyback_focused():
+    """Verify a non-payer with large buybacks is rated No Income with buyback context and a null yield, and the analysis validates as a model."""
     engine = DividendEngine()
     dd = DividendData(ticker="GOOGL", current_price=170.0)
     fin = [
@@ -197,6 +203,7 @@ def test_non_payer_buyback_focused():
 
 
 def test_etf_distribution_yield():
+    """Verify an ETF's TTM distribution yield is used as its current yield under the Distribution label, with EPS payout skipped for funds."""
     engine = DividendEngine()
     dd = DividendData(ticker="SPY", is_etf=True, current_price=500.0, etf_ttm_yield=0.013)
     r = engine.analyze(dd, [], current_price=500.0)
@@ -208,6 +215,7 @@ def test_etf_distribution_yield():
 
 
 def test_info_yield_normalization():
+    """Verify provider info yields are normalized from percent form to fractions, and the fallback path (percent yield, no rate, no price) still produces the current yield."""
     engine = DividendEngine()
     assert engine._normalize_info_yield(2.5) == pytest.approx(0.025)
     assert engine._normalize_info_yield(0.025) == pytest.approx(0.025)
@@ -265,6 +273,7 @@ def test_info_yield_fallback_meta_shaped():
 
 
 def test_coverage_edge_cases_no_crash():
+    """Verify negative earnings and zero FCF yield no payout or coverage ratios (never divide-by-zero artifacts) while a safety score is still computed."""
     engine = DividendEngine()
     dd = DividendData(
         ticker="ZZZ",
@@ -289,6 +298,7 @@ def test_coverage_edge_cases_no_crash():
 
 
 def test_dividend_models_serialize():
+    """Verify the dividend data model round-trips through JSON serialization with payment amounts intact."""
     dd = DividendData(
         ticker="KO",
         current_price=60.0,

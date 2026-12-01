@@ -35,6 +35,7 @@ import {
 import { cycleGauge, run as runMarks, secondLevel } from "./lenses/marks.js";
 import { runAll } from "./lenses/index.js";
 
+/** Build a blank statement series for ticker LENS with n fiscal periods from the given start year and every statement field null, for lens tests to fill in. */
 function blank(n: number, startYear = 2021): StatementSeries {
   const empty = (): (number | null)[] => new Array(n).fill(null);
   return {

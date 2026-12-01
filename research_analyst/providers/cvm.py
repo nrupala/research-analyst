@@ -116,6 +116,7 @@ def _normalize_name(name: str) -> str:
 
 
 def _name_tokens(normalized: str) -> frozenset[str]:
+    """Tokenize a normalized company name into a frozenset, dropping legal-suffix tokens so names compare on their distinctive words."""
     return frozenset(t for t in normalized.split() if t not in _SUFFIX_TOKENS)
 
 
@@ -184,6 +185,7 @@ def resolve_company(
 
 
 def _decimal(raw: str | None, scale: Decimal) -> Decimal | None:
+    """Parse a raw CSV value into a Decimal multiplied by the statement's scale, returning None for blank or unparseable values."""
     if raw is None or not str(raw).strip():
         return None
     try:
@@ -194,6 +196,7 @@ def _decimal(raw: str | None, scale: Decimal) -> Decimal | None:
 
 def _scale_for(escala: str | None) -> Decimal:
     # ESCALA_MOEDA: "MIL" = values in thousands of BRL; "UNIDADE" = 1.
+    """Return the value scale for a CVM statement: 1000 when ESCALA_MOEDA is MIL (values in thousands of BRL), otherwise 1."""
     return Decimal(1000) if (escala or "").strip().upper() == "MIL" else Decimal(1)
 
 
@@ -243,6 +246,7 @@ def _period_values(
 
 
 def _neg(value: Decimal | None) -> Decimal | None:
+    """Negate a Decimal value, passing None through unchanged (used where CVM reports outflows as positive magnitudes)."""
     return -value if value is not None else None
 
 
@@ -510,6 +514,7 @@ def assemble_ttm(
 
 
 def _margin(numerator: Decimal | None, revenue: Decimal | None) -> float | None:
+    """Compute a margin as numerator over revenue, returning None when either input is missing or revenue is zero."""
     if numerator is None or revenue is None or revenue == 0:
         return None
     return float(numerator / revenue)
@@ -519,10 +524,12 @@ class CVMProvider:
     """Async CVM bulk-filings provider (disk-cached downloads)."""
 
     def __init__(self, cache_dir: Path | None = None) -> None:
+        """Create a CVM provider with a cache directory defaulting to a cvm folder beside the configured market cache; the HTTP client opens on context entry."""
         self._cache_dir = cache_dir or (settings.market.cache_dir.parent / "cvm")
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> CVMProvider:
+        """Open the provider's HTTP client (120s timeout, provider user agent, redirects followed, environment proxies ignored) and return the provider."""
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(120.0, connect=15.0),
             headers={"User-Agent": _USER_AGENT},
@@ -534,6 +541,7 @@ class CVMProvider:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
+        """Close the provider's HTTP client if one is open."""
         if self._client is not None:
             await self._client.aclose()
             self._client = None
@@ -601,6 +609,7 @@ class CVMProvider:
     # -- downloads + cache ------------------------------------------------
 
     def _manifest(self) -> dict[str, str]:
+        """Read the cache manifest (file name to fetch timestamp); an unreadable or non-object manifest reads as empty."""
         path = self._cache_dir / "manifest.json"
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -611,6 +620,7 @@ class CVMProvider:
         return {str(k): str(v) for k, v in data.items()}
 
     def _mark_fetched(self, name: str) -> None:
+        """Record a file's fetch time in the cache manifest, creating the cache directory when needed."""
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         manifest = self._manifest()
         manifest[name] = datetime.now().isoformat()
@@ -619,6 +629,7 @@ class CVMProvider:
         )
 
     def _fresh(self, path: Path) -> bool:
+        """Return True when a cached file exists and its manifest fetch time is within the cache TTL."""
         if not path.exists():
             return False
         fetched = self._manifest().get(path.name)
@@ -630,6 +641,7 @@ class CVMProvider:
             return False
 
     async def _download(self, url: str, dest: Path) -> bool:
+        """Stream a URL to a cache file via a temporary sibling and record the fetch in the manifest; returns False on 404 or any failure."""
         assert self._client is not None
         try:
             async with self._client.stream("GET", url) as resp:
@@ -649,6 +661,7 @@ class CVMProvider:
             return False
 
     async def _cadastro_text(self) -> str:
+        """Return the CVM company-register CSV text (latin-1), downloading it first when the cached copy is stale; empty when unavailable."""
         path = self._cache_dir / "cad_cia_aberta.csv"
         if not self._fresh(path):
             await self._download(BASE_URL + _CADASTRO_PATH, path)
@@ -657,6 +670,7 @@ class CVMProvider:
         return path.read_bytes().decode("latin-1")
 
     async def _dfp_zip(self, year: int) -> Path | None:
+        """Return the cached DFP archive path for a year, downloading it when stale; None when no archive is available."""
         path = self._cache_dir / f"dfp_cia_aberta_{year}.zip"
         if not self._fresh(path):
             ok = await self._download(BASE_URL + _DFP_PATH.format(year=year), path)
@@ -665,6 +679,7 @@ class CVMProvider:
         return path if path.exists() else None
 
     async def _itr_zip(self, year: int) -> Path | None:
+        """Return the cached ITR archive path for a year, downloading it when stale; None when no archive is available."""
         path = self._cache_dir / f"itr_cia_aberta_{year}.zip"
         if not self._fresh(path):
             ok = await self._download(BASE_URL + _ITR_PATH.format(year=year), path)
@@ -682,6 +697,7 @@ class CVMProvider:
         ind: dict[str, list[dict[str, str]]],
         doc: str = "dfp",
     ) -> None:
+        """Collect one company's statement rows from a DFP/ITR zip archive into the consolidated and individual buckets, reading each statement kind's CSV member (latin-1) for the archive's year."""
         try:
             archive = zipfile.ZipFile(zip_path)
         except Exception as e:

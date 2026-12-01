@@ -107,6 +107,7 @@ def _sanitize_ticker(ticker: str) -> str:
 
 
 def _safe_decimal(val: Any) -> Decimal | None:
+    """Convert a raw value to Decimal via its string form, returning None for missing, NaN, infinite, or unconvertible input."""
     if val is None or (isinstance(val, float) and (np.isnan(val) or np.isinf(val))):
         return None
     try:
@@ -116,6 +117,7 @@ def _safe_decimal(val: Any) -> Decimal | None:
 
 
 def _safe_float(val: Any) -> float | None:
+    """Convert a raw value to float, returning None for missing, NaN, infinite, or unconvertible input."""
     if val is None:
         return None
     try:
@@ -126,6 +128,7 @@ def _safe_float(val: Any) -> float | None:
 
 
 def _safe_int(val: Any) -> int | None:
+    """Convert a raw value to int via float, returning None for missing, NaN, infinite, or unconvertible input."""
     if val is None:
         return None
     try:
@@ -313,15 +316,18 @@ class _DiskCache:
     """
 
     def __init__(self, cache_dir: Path, ttl_seconds: int) -> None:
+        """Create a disk cache in the given directory (created when missing) with a per-entry TTL in seconds."""
         self._dir = cache_dir
         self._ttl = ttl_seconds
         self._dir.mkdir(parents=True, exist_ok=True)
 
     def _key_path(self, key: str) -> Path:
+        """Map a cache key to its file: the first 16 hex characters of the key's SHA-256, as a .json file in the cache directory."""
         h = hashlib.sha256(key.encode()).hexdigest()[:16]
         return self._dir / f"{h}.json"
 
     def get(self, key: str) -> Any | None:
+        """Return cached data for a key when a fresh entry exists; expired or corrupt entries are deleted and read as a miss."""
         path = self._key_path(key)
         if not path.exists():
             return None
@@ -336,6 +342,7 @@ class _DiskCache:
             return None
 
     def put(self, key: str, data: Any) -> None:
+        """Write data to the cache under a key with the current timestamp; write failures are logged, not raised."""
         path = self._key_path(key)
         try:
             path.write_text(json.dumps({"ts": time.time(), "data": data}))
@@ -440,6 +447,7 @@ class MarketDataProvider:
     """
 
     def __init__(self) -> None:
+        """Create the market-data provider from the market settings, with its disk cache and an empty quote-factor cache."""
         self._cfg = settings.market
         self._cache = _DiskCache(
             cache_dir=self._cfg.cache_dir,

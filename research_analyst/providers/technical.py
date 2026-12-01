@@ -462,6 +462,7 @@ class TechnicalProvider:
     """
 
     def __init__(self) -> None:
+        """Create the technical-data provider from the analysis settings."""
         self._cfg = settings.analysis
 
     def compute(self, series: PriceSeries) -> TechnicalIndicators:

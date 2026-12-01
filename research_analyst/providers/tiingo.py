@@ -81,6 +81,7 @@ class TiingoHistory(BaseModel):
 
     @property
     def latest(self) -> TiingoBar | None:
+        """Return the most recent price bar in this series, or None when there are no bars."""
         return self.bars[-1] if self.bars else None
 
 

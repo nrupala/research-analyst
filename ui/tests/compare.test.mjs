@@ -43,6 +43,7 @@ const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 // Minimal DOM shim (only the surface ui/app.js actually touches)
 // --------------------------------------------------------------------------
 
+/** Escape the five HTML-special characters in a string for safe interpolation into markup (the test file's own copy of the app helper). */
 function escapeHtml(s) {
   return String(s)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")

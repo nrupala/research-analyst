@@ -23,6 +23,7 @@ from research_analyst.providers import markets as m
 
 
 def test_us_default():
+    """Verify a bare ticker resolves to the US market in USD."""
     assert m.resolve("AAPL").code == "US"
     assert m.resolve("AAPL").currency == "USD"
     assert m.is_us("AAPL") is True
@@ -30,12 +31,14 @@ def test_us_default():
 
 def test_class_share_is_us():
     # a dotted US class share must NOT be treated as an exchange suffix
+    """Verify a dotted US class share (BRK.B) is not mistaken for an exchange suffix and resolves as US."""
     assert m.suffix_of("BRK.B") == ""
     assert m.resolve("BRK.B").code == "US"
     assert m.is_us("BRK.B") is True
 
 
 def test_international_suffixes():
+    """Verify international suffixes resolve to their markets and currencies (IN, UK, DE, JP, AU, FR, HK, CA) and are not US."""
     assert m.resolve("RELIANCE.NS").code == "IN"
     assert m.resolve("RELIANCE.NS").currency == "INR"
     assert m.resolve("BP.L").currency == "GBP"
@@ -49,11 +52,13 @@ def test_international_suffixes():
 
 
 def test_sector_etf_and_disclaimer_key():
+    """Verify a market carries its sector-ETF proxy and disclaimer key."""
     assert m.resolve("BP.L").sector_etf == "EWU"
     assert m.resolve("RELIANCE.NS").disclaimer_key == "IN"
 
 
 def test_fx_pair():
+    """Verify FX pair symbols are built against USD, USD itself yields no pair, and inputs are case-normalized."""
     assert m.fx_pair("INR") == "INRUSD=X"
     assert m.fx_pair("GBP") == "GBPUSD=X"
     assert m.fx_pair("USD") is None
@@ -62,11 +67,13 @@ def test_fx_pair():
 
 
 def test_case_insensitive_suffix():
+    """Verify suffix parsing is case-insensitive and trims surrounding whitespace."""
     assert m.resolve("reliance.ns").currency == "INR"
     assert m.suffix_of(" bp.l ") == ".L"
 
 
 def test_all_markets_dedup():
+    """Verify the market list is deduplicated by code and includes the US, India, and UK markets."""
     codes = [mk.code for mk in m.all_markets()]
     assert len(codes) == len(set(codes))   # deduped by code
     assert "US" in codes and "IN" in codes and "UK" in codes

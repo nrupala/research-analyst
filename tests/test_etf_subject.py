@@ -29,6 +29,7 @@ from research_analyst.reports.renderer import ReportRenderer
 
 
 def _etf_profile() -> CompanyProfile:
+    """Build an ETF company-profile fixture (SPY) with a tracking description."""
     return CompanyProfile(
         ticker="SPY",
         name="SPDR S&P 500 ETF Trust",
@@ -40,6 +41,7 @@ def _etf_profile() -> CompanyProfile:
 
 
 def _equity_profile() -> CompanyProfile:
+    """Build an equity company-profile fixture (AAPL)."""
     return CompanyProfile(
         ticker="AAPL",
         name="Apple Inc.",
@@ -51,6 +53,7 @@ def _equity_profile() -> CompanyProfile:
 
 
 def test_etf_engine_surfaces_overview_and_aum():
+    """Verify the ETF engine surfaces the fund overview and AUM (from market cap), labels the AUM assumption, keeps assumption values as strings, and records the expense-ratio gap."""
     result = ETFEngine().analyze(_etf_profile())
     assert result["fund_overview"] == "Seeks to track the S&P 500 index."
     assert result["aum"] == Decimal("500000000000")
@@ -61,6 +64,7 @@ def test_etf_engine_surfaces_overview_and_aum():
 
 
 def test_etf_engine_records_gaps_when_fields_missing():
+    """Verify a bare ETF profile yields no overview or AUM and records both absences as named gaps."""
     profile = CompanyProfile(
         ticker="XYZ",
         name="Mystery Fund",
@@ -74,6 +78,7 @@ def test_etf_engine_records_gaps_when_fields_missing():
 
 
 def test_etf_block_present_for_etf_subject():
+    """Verify the ETF block renders the overview heading, strategy, and AUM lines with the AUM assumption for an ETF subject."""
     renderer = ReportRenderer()
     parts, visuals, assumptions, gaps = renderer._build_etf_block({"profile": _etf_profile()})
     assert "### ETF Overview" in parts
@@ -84,6 +89,7 @@ def test_etf_block_present_for_etf_subject():
 
 
 def test_etf_block_absent_for_equity_subject():
+    """Verify the ETF block renders nothing at all for an equity subject."""
     renderer = ReportRenderer()
     parts, visuals, assumptions, gaps = renderer._build_etf_block({"profile": _equity_profile()})
     assert parts == []

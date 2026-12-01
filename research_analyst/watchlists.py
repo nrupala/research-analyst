@@ -61,6 +61,7 @@ class WatchlistStore:
     """Persisted per-key watchlists (JSON file; in-memory for tests)."""
 
     def __init__(self, path: Path | str | None = None) -> None:
+        """Create a watchlist store, optionally backed by a JSON file at path, loading any existing entries."""
         self._path = Path(path) if path else None
         self._entries: dict[tuple[str, str], WatchEntry] = {}
         self._lock = threading.RLock()
@@ -91,6 +92,7 @@ class WatchlistStore:
             return entry, True
 
     def list_for_key(self, key_id: str) -> list[WatchEntry]:
+        """List the watchlist entries owned by an API key, in the order they were added."""
         with self._lock:
             owned = [e for e in self._entries.values() if e.key_id == key_id]
         return sorted(owned, key=lambda e: e.added_at_utc)
@@ -105,6 +107,7 @@ class WatchlistStore:
             return True
 
     def _load(self) -> None:
+        """Load persisted watchlist entries keyed by (key id, ticker), skipping malformed entries; an unreadable file leaves the store empty with a warning."""
         try:
             assert self._path is not None
             data = json.loads(self._path.read_text(encoding="utf-8"))
@@ -119,6 +122,7 @@ class WatchlistStore:
             self._entries[(entry.key_id, entry.ticker)] = entry
 
     def _save(self) -> None:
+        """Persist all watchlist entries to the backing JSON file; failures are logged, not raised."""
         if not self._path:
             return
         try:

@@ -45,6 +45,7 @@ PAYLOAD = json.loads((FIXTURES / "statcan_wds.json").read_text())
 
 
 def test_parse_computes_cpi_yoy_from_index():
+    """Verify CPI year-over-year is computed from the index ratio (169.8/164.8 − 1) at the newest point's date."""
     macro = parse_vectors_payload(PAYLOAD)
     assert macro.cpi_as_of == date(2026, 8, 1)
     assert macro.cpi_yoy_pct is not None
@@ -52,12 +53,14 @@ def test_parse_computes_cpi_yoy_from_index():
 
 
 def test_parse_unemployment_takes_newest_point():
+    """Verify unemployment parsing takes the newest vector point."""
     macro = parse_vectors_payload(PAYLOAD)
     assert macro.unemployment_pct == 6.5
     assert macro.unemployment_as_of == date(2026, 9, 1)
 
 
 def test_cpi_missing_year_ago_point_stays_none():
+    """Verify CPI year-over-year stays None when the year-ago index point is missing, while unemployment still parses."""
     trimmed = json.loads(json.dumps(PAYLOAD))
     for item in trimmed:
         if item["object"]["vectorId"] == statcan_module.CPI_VECTOR:
@@ -70,6 +73,7 @@ def test_cpi_missing_year_ago_point_stays_none():
 
 
 def test_provider_none_on_transport_failure(monkeypatch):
+    """Verify the StatCan provider returns None on a transport failure."""
     def dead(base_url):
         raise OSError("boom")
 
@@ -81,6 +85,7 @@ def test_provider_none_on_transport_failure(monkeypatch):
 
 
 def test_provider_assembles_from_fixture(monkeypatch):
+    """Verify the StatCan provider assembles CPI and unemployment from the recorded vector payload."""
     monkeypatch.setattr(
         statcan_module, "_fetch_vectors", lambda base_url: PAYLOAD
     )
@@ -99,6 +104,7 @@ from research_analyst.providers import market_data as market_data_module  # noqa
 
 
 def test_population_fills_statcan_as_fractions(monkeypatch):
+    """Verify first-source population fills the snapshot's StatCan fields as fractions with dates and the WDS provenance name."""
     monkeypatch.setattr(
         statcan_module, "_fetch_vectors", lambda base_url: PAYLOAD
     )

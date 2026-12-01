@@ -153,6 +153,7 @@ class AbsProvider:
     """Async facade over the ABS Data API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
+        """Create an Australian Bureau of Statistics provider rooted at the given base URL or the configured ABS endpoint."""
         self._base_url = (base_url or settings.market.abs_base_url).rstrip("/")
 
     async def get_latest_macro(self) -> AbsMacro | None:

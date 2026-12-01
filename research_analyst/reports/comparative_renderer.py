@@ -95,6 +95,7 @@ def _metric_label(metric: MetricComparison) -> str:
 
 
 def _rankable_metrics(report: ComparativeReport) -> list[MetricComparison]:
+    """Flatten a comparative report's dimensions into the metrics that are both rankable and available."""
     return [m for dim in report.dimensions for m in dim.metrics if m.rankable and m.available]
 
 
@@ -308,10 +309,12 @@ _HTML_STYLE = (
 
 
 def _esc(text: object) -> str:
+    """HTML-escape a value's text form for safe embedding in the rendered report."""
     return html.escape(str(text))
 
 
 def _html_table(header: list[str], rows: list[list[str]]) -> str:
+    """Build a scrollable HTML table from a header row and body rows, escaping header text."""
     parts = ['<div class="table-scroll"><table>', "<thead><tr>"]
     parts += [f"<th>{_esc(h)}</th>" for h in header]
     parts.append("</tr></thead><tbody>")
@@ -322,6 +325,7 @@ def _html_table(header: list[str], rows: list[list[str]]) -> str:
 
 
 def _cell_with_marker(text: str, is_winner: bool) -> str:
+    """Render one table cell as HTML: N/A values get a muted span, a winning value gets a star-marked span, everything else is escaped plain text."""
     safe = _esc(text)
     if text == "N/A":
         return f'<span class="na">{safe}</span>'

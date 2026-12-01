@@ -127,10 +127,12 @@ def _base_scenario(report: ReportOutput) -> ValuationScenario | None:
 
 
 def _val_current_price(r: ReportOutput) -> float | None:
+    """Extract the current price from a report's valuation section, or None when the section is absent."""
     return r.valuation.current_price if r.valuation else None
 
 
 def _val_base_upside(r: ReportOutput) -> float | None:
+    """Extract the base scenario's implied upside, averaging the low and high ends when both are present, or None when unavailable."""
     scenario = _base_scenario(r)
     if scenario is None:
         return None
@@ -141,44 +143,54 @@ def _val_base_upside(r: ReportOutput) -> float | None:
 
 
 def _fun_base_rev_growth(r: ReportOutput) -> float | None:
+    """Extract the base scenario's revenue growth assumption from a report, or None when there is no base scenario."""
     scenario = _base_scenario(r)
     return scenario.revenue_growth if scenario else None
 
 
 def _fun_base_op_margin(r: ReportOutput) -> float | None:
+    """Extract the base scenario's operating margin assumption from a report, or None when there is no base scenario."""
     scenario = _base_scenario(r)
     return scenario.operating_margin if scenario else None
 
 
 def _cap_roic(r: ReportOutput) -> float | None:
+    """Extract return on invested capital from a report's capital-allocation section, or None when the section is absent."""
     return r.capital_allocation.roic if r.capital_allocation else None
 
 
 def _cap_roic_minus_wacc(r: ReportOutput) -> float | None:
+    """Extract ROIC minus WACC (the value-creation spread) from a report's capital-allocation section, or None when absent."""
     return r.capital_allocation.roic_minus_wacc if r.capital_allocation else None
 
 
 def _cap_shareholder_yield(r: ReportOutput) -> float | None:
+    """Extract shareholder yield from a report's capital-allocation section, or None when the section is absent."""
     return r.capital_allocation.shareholder_yield if r.capital_allocation else None
 
 
 def _div_current_yield(r: ReportOutput) -> float | None:
+    """Extract the current dividend yield from a report's dividend section, or None when the section is absent."""
     return r.dividend.current_yield if r.dividend else None
 
 
 def _div_payout_fcf(r: ReportOutput) -> float | None:
+    """Extract the FCF payout ratio from a report's dividend section, or None when the section is absent."""
     return r.dividend.payout_ratio_fcf if r.dividend else None
 
 
 def _div_safety(r: ReportOutput) -> float | None:
+    """Extract the dividend safety score from a report's dividend section, or None when the section is absent."""
     return r.dividend.safety_score if r.dividend else None
 
 
 def _div_growth_5y(r: ReportOutput) -> float | None:
+    """Extract the 5-year dividend growth CAGR from a report's dividend section, or None when the section is absent."""
     return r.dividend.dividend_growth_5y_cagr if r.dividend else None
 
 
 def _risk_score(r: ReportOutput) -> float | None:
+    """Extract the overall risk score from a report's risk matrix, or None when the matrix is absent."""
     return r.risk_matrix.overall_risk_score if r.risk_matrix else None
 
 
@@ -598,6 +610,7 @@ class ComparativeOrchestrator:
         runner: SingleRunFn | None = None,
         concurrency: int = _DEFAULT_CONCURRENCY,
     ) -> None:
+        """Create a comparative runner around an injected single-run callable or an orchestrator (built lazily so the pure comparison layer imports without the provider tree), with concurrency clamped to at least 1."""
         if runner is not None:
             self._run_single: SingleRunFn = runner
         else:

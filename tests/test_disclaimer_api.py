@@ -24,6 +24,7 @@ from research_analyst.server import app
 client = TestClient(app)
 
 def test_disclaimer_endpoint():
+    """Verify /api/disclaimer serves the version and the full disclaimer text with the informational-purposes wording."""
     response = client.get("/api/disclaimer")
     assert response.status_code == 200
     data = response.json()
@@ -31,6 +32,7 @@ def test_disclaimer_endpoint():
     assert "informational purposes only" in data["full"]
 
 def test_health_endpoint():
+    """Verify /api/health reports status ok, the service name, and a non-empty release version."""
     response = client.get("/api/health")
     assert response.status_code == 200
     data = response.json()

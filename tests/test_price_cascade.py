@@ -93,12 +93,14 @@ NASDAQ_AAPL = {
 
 
 def _provider(tmp_path: Path) -> MarketDataProvider:
+    """Build a market-data provider whose cache is a temp-directory disk cache with a one-hour TTL."""
     provider = MarketDataProvider()
     provider._cache = _DiskCache(tmp_path, ttl_seconds=3600)
     return provider
 
 
 def _frame() -> pd.DataFrame:
+    """Build a two-day OHLCV DataFrame fixture in the yfinance shape."""
     idx = pd.to_datetime(["2026-10-12", "2026-10-13"])
     return pd.DataFrame(
         {
@@ -119,6 +121,7 @@ def _frame() -> pd.DataFrame:
 
 
 def test_nasdaq_parse_reverses_and_parses_money():
+    """Verify the Nasdaq trades-table parser returns bars oldest-first, parses money strings and volumes, and lands on the split-adjusted basis."""
     bars = parse_trades_table(NASDAQ_AAPL)
     assert [b.date for b in bars] == [
         date(2020, 1, 2),
@@ -132,6 +135,7 @@ def test_nasdaq_parse_reverses_and_parses_money():
 
 
 def test_nasdaq_parse_skips_na_rows():
+    """Verify rows with N/A closes are skipped while valid rows still parse."""
     payload = {
         "data": {
             "tradesTable": {
@@ -155,6 +159,7 @@ def test_nasdaq_parse_skips_na_rows():
 
 
 async def test_nasdaq_provider_skips_foreign_suffix():
+    """Verify the Nasdaq provider returns None for a foreign-suffixed ticker without fetching."""
     provider = NasdaqProvider()
     assert await provider.get_daily_history("SHOP.TO") is None
 
@@ -165,6 +170,7 @@ async def test_nasdaq_provider_skips_foreign_suffix():
 
 
 async def test_cascade_nasdaq_serves_first(tmp_path):
+    """Verify Nasdaq serves first in the cascade when it has data, and Stooq is never invoked."""
     provider = _provider(tmp_path)
     stooq_dl = AsyncMock(side_effect=AssertionError("stooq must not run"))
     with (
@@ -178,6 +184,7 @@ async def test_cascade_nasdaq_serves_first(tmp_path):
 
 
 async def test_cascade_falls_through_to_yfinance_labeled(tmp_path):
+    """Verify when Nasdaq and Stooq yield nothing, yfinance serves the series and the series is labelled yfinance — the label is the point."""
     provider = _provider(tmp_path)
     with (
         patch.object(nasdaq_module, "_fetch_history_json", return_value=None),
@@ -196,6 +203,7 @@ async def test_cascade_falls_through_to_yfinance_labeled(tmp_path):
 
 
 async def test_cascade_all_steps_empty_surfaces_missing(tmp_path):
+    """Verify when every cascade step returns nothing, the series is empty with an empty source label — missing surfaces as missing."""
     provider = _provider(tmp_path)
     with (
         patch.object(nasdaq_module, "_fetch_history_json", return_value=None),
@@ -216,6 +224,7 @@ async def test_cascade_all_steps_empty_surfaces_missing(tmp_path):
 async def test_cascade_canada_falls_to_yfinance(tmp_path):
     # Nasdaq skips .TO by scope; Stooq's map is US-only; the Canada
     # rule serves from the secondaries, labeled (owner, 2026-10-15).
+    """Verify a Canadian (.TO) ticker skips Nasdaq and Stooq by scope and is served by yfinance, labelled as such."""
     provider = _provider(tmp_path)
     with patch.object(
         MarketDataProvider, "_yf_download", new=AsyncMock(return_value=_frame())
@@ -231,6 +240,7 @@ async def test_cascade_canada_falls_to_yfinance(tmp_path):
 
 
 def test_tiingo_parse_uses_adjusted_basis():
+    """Verify the Tiingo parser builds bars on the adjusted basis (adjClose, not close) and fills missing fields from the close."""
     payload = [
         {
             "date": "2026-10-14T00:00:00.000Z",
@@ -255,6 +265,7 @@ def test_tiingo_parse_uses_adjusted_basis():
 
 
 def test_alphavantage_parse_and_rate_limit_body():
+    """Verify the Alpha Vantage daily series parses oldest-first, and quota or premium notice bodies parse as no-data rather than errors."""
     payload = {
         "Time Series (Daily)": {
             "2026-10-15": {
@@ -282,6 +293,7 @@ def test_alphavantage_parse_and_rate_limit_body():
 
 
 async def test_key_services_dormant_without_keys(tmp_path, monkeypatch):
+    """Verify the keyed services (Tiingo, Alpha Vantage) are never called when their API keys are unconfigured, and the cascade ends empty."""
     monkeypatch.setattr(settings.market, "tiingo_api_key", "")
     monkeypatch.setattr(settings.market, "alpha_vantage_key", "")
     tiingo_fetch = AsyncMock(
@@ -317,6 +329,7 @@ async def test_key_services_dormant_without_keys(tmp_path, monkeypatch):
 
 
 def test_price_source_label_mapping():
+    """Verify each cascade source maps to its display label, and empty or unknown sources map to no label."""
     assert price_source_label("nasdaq") == " (source: Nasdaq)"
     assert price_source_label("tiingo") == " (source: Tiingo)"
     assert price_source_label("alphavantage") == " (source: Alpha Vantage)"

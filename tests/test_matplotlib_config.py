@@ -47,6 +47,7 @@ BOOTSTRAP = REPO_ROOT / "deploy" / "oci-native" / "bootstrap.sh"
 
 
 def _is_writable_dir(path: Path) -> bool:
+    """Probe whether a directory can be created and written to (creates it and touches a probe file)."""
     try:
         path.mkdir(parents=True, exist_ok=True)
         probe = path / ".test-probe"
@@ -140,6 +141,7 @@ def _probe_configdir(
 
 
 def _field(output: str, key: str) -> str:
+    """Extract a key=value field from the probe interpreter's output, failing the test if the key is absent."""
     for line in output.splitlines():
         if line.startswith(key):
             return line.split("=", 1)[1]

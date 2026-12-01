@@ -68,6 +68,7 @@ from research_analyst.server import create_app
     ],
 )
 def test_valid_tickers_accepted(ticker):
+    """Verify the parametrized valid ticker shapes pass sanitization unchanged, with lowercase input normalized to upper."""
     assert _sanitize_ticker(ticker) == ticker
     assert _sanitize_ticker(ticker.lower()) == ticker  # case-normalized
 
@@ -83,15 +84,18 @@ def test_valid_tickers_accepted(ticker):
     ],
 )
 def test_invalid_tickers_rejected(ticker):
+    """Verify the parametrized invalid ticker shapes all raise a validation error."""
     with pytest.raises(ValueError):
         _sanitize_ticker(ticker)
 
 
 class _NullCache:
     def get(self, key):  # noqa: ARG002
+        """Null cache get: always a miss."""
         return None
 
     def set(self, key, value):  # noqa: ARG002
+        """Null cache set: store nothing."""
         return None
 
 
@@ -119,6 +123,7 @@ async def test_price_series_reaches_cascade_for_long_india_ticker(monkeypatch):
 
 
 def _make_response(ticker: str) -> ResearchResponse:
+    """Build a canned research response fixture with a base-case valuation for the given ticker."""
     scenario = ValuationScenario(
         scenario_type=ScenarioType.BASE,
         label="Base Case",
@@ -166,14 +171,17 @@ class _EchoOrchestrator:
     """Returns a canned response; records the ticker it was handed."""
 
     def __init__(self):
+        """Create an echo orchestrator that records the tickers it was asked to research."""
         self.seen: list[str] = []
 
     async def run(self, request):
+        """Echo orchestrator run: record the ticker and return the canned response."""
         self.seen.append(request.ticker)
         return _make_response(request.ticker)
 
 
 def test_research_endpoint_serves_long_india_ticker():
+    """Verify a long India ticker (RELIANCE.NS) is served end to end by the research endpoint."""
     orch = _EchoOrchestrator()
     client = TestClient(create_app(orchestrator=orch), raise_server_exceptions=False)
     resp = client.post("/api/research", json={"ticker": "RELIANCE.NS"})
@@ -182,6 +190,7 @@ def test_research_endpoint_serves_long_india_ticker():
 
 
 def test_research_endpoint_rejects_overlong_ticker_cleanly():
+    """Verify an over-long ticker is rejected at the API layer with 422 (not a 500) and never reaches the orchestrator."""
     orch = _EchoOrchestrator()
     client = TestClient(create_app(orchestrator=orch), raise_server_exceptions=False)
     resp = client.post("/api/research", json={"ticker": "A" * 21})

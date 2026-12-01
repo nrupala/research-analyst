@@ -41,6 +41,7 @@ from research_analyst.reports.visuals import VisualEngine
 
 
 def _profile() -> CompanyProfile:
+    """Build the META company-profile fixture."""
     return CompanyProfile(
         ticker="META",
         name="Meta Platforms",
@@ -55,6 +56,7 @@ def _profile() -> CompanyProfile:
 
 
 def _empty_series() -> PriceSeries:
+    """Build an empty price-series fixture (no bars, Stooq-labelled)."""
     return PriceSeries(
         ticker="META",
         data=[],
@@ -66,6 +68,7 @@ def _empty_series() -> PriceSeries:
 
 class TestMissingPriceModel:
     def test_empty_series_price_is_none_not_zero(self):
+        """Verify an empty price series reports price, 52-week range, and returns as None, not zero."""
         ps = _empty_series()
         assert ps.current_price is None
         assert ps.price_52w_high is None
@@ -74,6 +77,7 @@ class TestMissingPriceModel:
         assert ps.total_return_1y is None
 
     def test_money_none_is_not_available(self):
+        """Verify money formatting renders None as 'Not available' in any currency, and real values normally."""
         assert money(None) == "Not available"
         assert money(None, "EUR") == "Not available"
         assert money(736.72) == "$736.72"
@@ -84,6 +88,7 @@ class TestMissingPriceProvider:
         # Every cascade step misses (the 2026-10-15 cascade replaced
         # the single-source Stooq path this test originally stubbed):
         # the price surfaces as None — never a fabricated 0.0.
+        """Verify when every price-cascade step misses, the series is empty and its current price is None — never a fabricated 0.0."""
         import pandas as pd
 
         async def _empty_cascade(self, ticker, period="1y", interval="1d"):  # noqa: ARG001
@@ -101,6 +106,7 @@ class TestMissingPriceProvider:
 
 class TestMissingPriceValuation:
     def test_valuation_marks_price_unavailable(self):
+        """Verify valuation over an empty series marks the price unavailable: no current price, Insufficient Data methodology, no scenarios."""
         result = ValuationEngine().build_valuation(_profile(), [], _empty_series())
         assert result.current_price is None
         assert result.primary_methodology == "Insufficient Data"
@@ -109,11 +115,13 @@ class TestMissingPriceValuation:
 
 class TestMissingPriceRendering:
     def test_key_metrics_table_says_not_available(self):
+        """Verify the key-metrics table prints Not available for a missing price, never $0.00."""
         visual = VisualEngine.table_key_metrics(_profile(), [], None)
         assert "Not available" in visual.content
         assert "$0.00" not in visual.content
 
     def test_comprehensive_step1_says_not_available(self):
+        """Verify the comprehensive step 1 renders the current price as Not available, never $0.00, when the series is empty."""
         step = get_template(ReportType.COMPREHENSIVE).steps[0]
         ctx = {
             "profile": _profile(),

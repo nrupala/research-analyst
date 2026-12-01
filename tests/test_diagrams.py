@@ -34,6 +34,7 @@ from research_analyst.reports.visuals import VisualEngine
 
 
 def test_d2_business_model_source():
+    """Verify the D2 business-model source names the ticker and its segments with flow edges."""
     src = diagrams.d2_business_model("AAPL", ["Hardware", "Services"])
     assert "AAPL" in src
     assert "Hardware" in src and "Services" in src
@@ -41,6 +42,7 @@ def test_d2_business_model_source():
 
 
 def test_d2_capital_allocation_source():
+    """Verify the D2 capital-allocation source labels each leg as a share of deployed capital — never 'of FCF' (honest wording)."""
     src = diagrams.d2_capital_allocation("AAPL", 0.30, 0.50, 0.15)
     assert "Free Cash Flow" in src
     assert "30% of deployed" in src and "50% of deployed" in src and "15% of deployed" in src
@@ -48,6 +50,7 @@ def test_d2_capital_allocation_source():
 
 
 def test_d2_capital_allocation_abs_labels():
+    """Verify absolute-value labels combine dollar amounts with deployed shares, and a missing dividend leg falls back to a generic descriptor."""
     src = diagrams.d2_capital_allocation(
         "META", 0.45, 0.55, None, capex_abs=32.1e9, buyback_abs=39.2e9
     )
@@ -57,6 +60,7 @@ def test_d2_capital_allocation_abs_labels():
 
 
 def test_d2_decision_framework_source():
+    """Verify the D2 decision-framework source carries the favor, disfavor, and catalyst lines with plain edges only (valid D2)."""
     src = diagrams.d2_decision_framework(
         "AAPL", ["Revenue growth", "Strong margins"], ["Valuation rich"], ["Earnings"]
     )
@@ -76,6 +80,7 @@ def test_render_fallback_when_d2_absent():
 
 
 def test_diagram_visual_emits_svg_type():
+    """Verify the business-model diagram visual emits as an SVG-typed visual with its title."""
     from research_analyst.enums import SecurityType
     from research_analyst.models import CompanyProfile
 

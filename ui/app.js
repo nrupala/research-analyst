@@ -18,6 +18,7 @@ var dom={form:document.getElementById("research-form"),ticker:document.getElemen
 var currentReports=[],activeTabIndex=0,isLoading=false,currentMode="single",activeTicker="";
 var quantCache={ticker:"",data:null,error:"",discountRate:""};
 // ---- v0.2.2: first-use disclaimer acknowledgment gate ----
+/** Run the disclaimer gate: fetch the current disclaimer, show the gate only when the stored acknowledgement version differs, and persist the version when the reader accepts. */
 function initDisclaimerGate() {
   const gate = document.getElementById('ra-disclaimer-gate');
   if (!gate) return; // shim-safe
@@ -62,6 +63,7 @@ if(dom.btnCloseGetapp)dom.btnCloseGetapp.addEventListener("click",function(){dom
 if(dom.getappModal)dom.getappModal.addEventListener("click",function(e){if(e.target===dom.getappModal)dom.getappModal.close()});
 
 // ---- v0.2.0 comparative: mode toggle (Single vs Compare) ----
+/** Switch between single and compare modes, toggling the two forms and the mode buttons' active and ARIA states, and clearing prior output. */
 function setMode(mode){
     currentMode=mode==="compare"?"compare":"single";
     var compare=currentMode==="compare";
@@ -90,6 +92,7 @@ if(dom.contactForm)dom.contactForm.addEventListener("submit",function(e){
     window.location.href="mailto:nrupalakolkar@gmail.com?subject="+subject+"&body="+body;
 });
 
+/** Start single-ticker research from the input: name-like input goes through resolution first, bare tickers are validated and researched directly. */
 async function runResearch(){
     currentMode="single";
     var raw=dom.ticker.value.trim();
@@ -101,6 +104,7 @@ async function runResearch(){
     if(!/^[A-Z0-9.\-]{1,20}$/.test(ticker)){showError("Enter a valid ticker (e.g. AAPL or RELIANCE.NS) or a company name.");return}
     return runResearchTicker(ticker);
 }
+/** Resolve a name-like query through /api/resolve: research the resolved symbol, show candidates when ambiguous, or show the resolver's note when there is no match. */
 async function resolveThenResearch(query){
     currentMode="single";
     hideCandidates();setLoading(true);hideError();hideResults();
@@ -115,6 +119,7 @@ async function resolveThenResearch(query){
     if(res&&res.status==="ambiguous"&&Array.isArray(res.candidates)&&res.candidates.length){setLoading(false);showCandidates(query,res.candidates);return}
     setLoading(false);showError((res&&res.note)?res.note:("No match for \""+query+"\". Try the ticker directly, e.g. RELIANCE.NS."))
 }
+/** Research one resolved ticker: POST to /api/research with the selected report type and timeframe, then render the meta bar, tabs, and first report. */
 async function runResearchTicker(ticker){
     currentMode="single";
     hideCandidates();setLoading(true);hideError();hideResults();
@@ -138,7 +143,9 @@ async function runResearchTicker(ticker){
         setTimeout(function(){dom.status.hidden=true},1500);
     }catch(err){showError(err.message||"Research pipeline failed.")}finally{setLoading(false)}
 }
+/** Hide and clear the resolver candidate list. */
 function hideCandidates(){if(dom.resolveCandidates){dom.resolveCandidates.hidden=true;dom.resolveCandidates.innerHTML=""}}
+/** Show up to five resolver candidates as clickable buttons (symbol, name, market, currency), falling back to an error message when the candidate box is unavailable. */
 function showCandidates(query,candidates){
     var list=candidates.slice(0,5);
     if(!dom.resolveCandidates){
@@ -159,13 +166,20 @@ function showCandidates(query,candidates){
     box.hidden=false
 }
 
+/** Set the single-ticker loading state: disable submit, swap its label for the spinner, and show the status bar. */
 function setLoading(v){isLoading=v;dom.btnSubmit.disabled=v;dom.btnText.hidden=v;dom.btnSpinner.hidden=!v;if(v)dom.status.hidden=false}
+/** Show the status bar with a message and a progress percentage. */
 function showStatus(t,pct){dom.status.hidden=false;dom.statusText.textContent=t;dom.progressBar.style.width=pct+"%"}
+/** Show an error message in the single-ticker error panel and hide the status bar. */
 function showError(m){dom.errorPanel.hidden=false;dom.errorMessage.textContent=m;dom.status.hidden=true}
+/** Hide the single-ticker error panel. */
 function hideError(){dom.errorPanel.hidden=true}
+/** Hide the results region. */
 function hideResults(){dom.results.hidden=true}
+/** Show the results region. */
 function showResults(){dom.results.hidden=false}
 
+/** Render the result meta bar (ticker, company, type, report count, processing time, and the freshness state with its as-of and stale warnings) and the source list below it. */
 function renderMetaBar(data){
     var m=data.metadata||{};
     var items=[["Ticker",data.ticker],["Company",data.company_name],["Type",data.security_type],["Reports",(data.reports||[]).length],["Time",(m.processing_time_seconds||0).toFixed(1)+"s"]];
@@ -180,6 +194,7 @@ function renderMetaBar(data){
     renderSourceList(m)
 }
 
+/** Render the enumerated data-source list (linked when a URL is known) beneath the meta bar, replacing any previous list. */
 function renderSourceList(m){
     var recs=m.source_records||[];
     var names=(m.data_sources||[]);
@@ -199,6 +214,7 @@ function renderSourceList(m){
     dom.metaBar.after(box)
 }
 
+/** Build the report tab buttons for a result set and append the Quant tab; hides the tab bar when there are no reports. */
 function renderTabs(reports){
     dom.reportTabs.innerHTML="";
     reports.forEach(function(r,i){
@@ -219,6 +235,7 @@ function renderTabs(reports){
 }
 
 // Index of the Quant tab within [role="tab"], or -1 when absent.
+/** Return the Quant tab's index among the tab bar's tabs, or -1 when it is absent. */
 function quantTabIndex(){
     var tabs=dom.reportTabs.querySelectorAll('[role="tab"]');
     for(var i=0;i<tabs.length;i++){if(tabs[i].id==="report-tab-quant")return i}
@@ -227,6 +244,7 @@ function quantTabIndex(){
 
 // The Quant tab: same ARIA tab pattern as the report tabs, so the generic
 // arrow-key navigation picks it up with no extra wiring.
+/** Append the Quant tab button to the tab bar, following the same ARIA tab pattern as the report tabs. */
 function appendQuantTab(){
     var q=document.createElement("button");
     q.type="button";q.id="report-tab-quant";q.className="tab";
@@ -238,6 +256,7 @@ function appendQuantTab(){
 }
 
 // Activate one report tab: the visual class and the ARIA state stay in lockstep.
+/** Activate one report tab: sync the active class, ARIA selected state, and tab order across all tabs, then render the Quant tab or the chosen report. */
 function activateReportTab(i){
     var tabs=dom.reportTabs.querySelectorAll('[role="tab"]');
     var isQuant=tabs[i]&&tabs[i].id==="report-tab-quant";
@@ -252,6 +271,7 @@ function activateReportTab(i){
 }
 
 // Keep the tabpanel labelled by whichever tab is active (and focusable).
+/** Point the tab panel's aria-labelledby at the active tab (Quant, report, or comparison) and make the panel focusable. */
 function syncTabPanel(){
     dom.reportContent.setAttribute("tabindex","0");
     var tab=null;
@@ -261,12 +281,14 @@ function syncTabPanel(){
     if(tab){dom.reportContent.setAttribute("aria-labelledby",tab.id)}
 }
 
+/** Map a report-type key to its display label, title-casing unknown keys with underscores spaced out. */
 function humanReportType(t){
     if(!t)return null;
     var map={comprehensive:"Comprehensive",tactical:"Tactical / Near-Term",long_term:"Long-Term",longterm:"Long-Term"};
     return map[t]||t.replace(/_/g," ").replace(/\b\w/g,function(c){return c.toUpperCase()});
 }
 
+/** Render the no-report placeholder prompting the reader to enter a ticker and run a report. */
 function renderEmptyState(){
     dom.reportContent.innerHTML=
         '<div class="empty-state" role="status">'+
@@ -276,6 +298,7 @@ function renderEmptyState(){
         "</div>"
 }
 
+/** Render one report tab's markdown into the content region, then attach the export toolbar and footer; shows the empty state when the tab has no report. */
 async function renderReport(idx){
     activeTabIndex=idx;
     if(!currentReports[idx]){renderEmptyState();return}
@@ -291,11 +314,13 @@ async function renderReport(idx){
 
 // ---- Quant tab: fetches /api/research/quant and renders the engine phases
 // as tables with formulas in captions/footnotes. Research/education only. ----
+/** Format a quant value with two decimals, optionally as a percentage; n/a for missing or non-finite values. */
 function qfmt(v,pct){
     if(v===null||v===undefined||!isFinite(v))return"n/a";
     var x=pct?v*100:v;
     return x.toFixed(2)+(pct?"%":"");
 }
+/** Render a quant table as HTML with an escaped caption and headers; cell HTML is passed through as built by the caller. */
 function qtable(head,rows,caption){
     var h='<div class="table-scroll"><table><caption>'+esc(caption)+'</caption><thead><tr>'+
         head.map(function(c){return"<th>"+esc(c)+"</th>"}).join("")+'</tr></thead><tbody>'+
@@ -303,10 +328,12 @@ function qtable(head,rows,caption){
         "</tbody></table></div>";
     return h;
 }
+/** Render a list of text items as an escaped HTML unordered list. */
 function qlist(items){
     return"<ul>"+items.map(function(i){return"<li>"+esc(i)+"</li>"}).join("")+"</ul>";
 }
 
+/** Show the Quant tab for the active ticker: reuse the cached payload when present, otherwise fetch /api/research/quant (with the optional discount rate) and render it. */
 async function renderQuantTab(){
     activeTabIndex=quantTabIndex();
     syncTabPanel();
@@ -328,6 +355,7 @@ async function renderQuantTab(){
     }
 }
 
+/** Render the Quant tab from an engine payload: growth and margins, DuPont decomposition, and the remaining engine phases as captioned tables with their formulas. */
 function renderQuantData(data){
     data=data||{};
     var cur=data.currency||"";
@@ -411,9 +439,11 @@ function renderQuantData(data){
 
 // Phase F: charts AND diagrams are server-rendered static SVG — nothing to
 // instantiate. Kept as named no-ops for export/print stripping hooks.
+/** Intentional no-op: charts in report HTML are static SVG, and interactive Plotly rendering happens only in the on-demand chart modal. */
 function renderPlotlyCharts(){
     return
 }
+/** Intentional no-op: report HTML keeps Mermaid diagram blocks as static content, so there is nothing to render client-side. */
 function renderMermaidDiagrams(){
     return
 }
@@ -422,6 +452,7 @@ function renderMermaidDiagrams(){
 // main page — the report stays zero-JS/stable; the modal loads Plotly only
 // when an analyst asks for it) ----
 var raPlotlyPromise = null;
+/** Load Plotly from the CDN on first use and return a shared promise for it; resolves immediately when Plotly is already present. */
 function ensurePlotly(){
     if (typeof window.Plotly !== "undefined") return Promise.resolve(window.Plotly);
     if (raPlotlyPromise) return raPlotlyPromise;
@@ -435,6 +466,7 @@ function ensurePlotly(){
     return raPlotlyPromise;
 }
 
+/** Build a Plotly figure (traces and layout) from an interactive chart payload: financial trends, scenario ranges, peer comparison, risk matrix, or dividend history. */
 function buildInteractiveFigure(data){
     var fig = {traces: [], layout: {}};
     var sym = data.currency === "INR" ? "\u20B9" : data.currency === "EUR" ? "\u20AC" : "$";
@@ -465,6 +497,7 @@ function buildInteractiveFigure(data){
     return fig;
 }
 
+/** Open the interactive chart modal for a clicked chart button: decode its base64 payload, lazy-load Plotly, and render the figure; alerts when data or Plotly is unavailable. */
 function openInteractiveView(button){
     var encoded = button.getAttribute("data-interactive");
     if (!encoded) return;
@@ -495,10 +528,12 @@ document.addEventListener("click", function(e){
 var BMC_URL="https://buymeacoffee.com/nrupalakolt";
 var PREPARED_URL="https://ra.devinfo.dev";
 
+/** Return today's date in long US form for export footers, falling back to ISO format. */
 function reportDateStr(){
     try{return new Date().toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"})}
     catch(e){return new Date().toISOString().slice(0,10)}
 }
+/** Return the filename-safe slug for exports: the joined comparison tickers in compare mode, otherwise the entered ticker uppercased, defaulting when empty. */
 function tickerSlug(){
     if(currentMode==="compare"){
         var ts=parseTickers(dom.compareTickers?dom.compareTickers.value:"");
@@ -506,21 +541,26 @@ function tickerSlug(){
     }
     return(dom.ticker.value.trim().toUpperCase()||"report").replace(/[^A-Z0-9.\-]/g,"")
 }
+/** Return the export file base name: the ticker slug plus the single or comparative report suffix. */
 function reportFileBase(){return tickerSlug()+(currentMode==="compare"?"_comparative_report":"_research_report")}
 
+/** Return the markdown export footer: a rule, the prepared-on line with the report date, and the support link. */
 function footerMarkdown(){
     return"\n\n---\n\nReport prepared on "+PREPARED_URL+" \u00b7 "+reportDateStr()+"\n\n[Buy Me a Coffee]("+BMC_URL+")\n"
 }
+/** Return the HTML export footer: the prepared-on line with the report date and the support link. */
 function footerHTML(){
     return'<div class="export-footer">'+
         '<div>Report prepared on <a href="'+PREPARED_URL+'">'+PREPARED_URL+'</a> \u00b7 '+esc(reportDateStr())+'</div>'+
         '<div><a href="'+BMC_URL+'" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a></div>'+
     '</div>'
 }
+/** Refresh the on-page export footer element with the current footer HTML when it exists. */
 function updateExportFooter(){
     var ef=document.getElementById("export-footer");
     if(ef)ef.innerHTML=footerHTML()
 }
+/** Download text content as a file by creating a blob URL and clicking a temporary anchor, revoking the URL shortly after. */
 function downloadBlob(content,type,filename){
     var blob=new Blob([content],{type:type});
     var url=URL.createObjectURL(blob);
@@ -528,11 +568,13 @@ function downloadBlob(content,type,filename){
     document.body.appendChild(a);a.click();document.body.removeChild(a);
     setTimeout(function(){URL.revokeObjectURL(url)},1500)
 }
+/** Export the active report's markdown with the shared markdown footer appended. */
 function exportMD(){
     var md=currentReports[activeTabIndex];
     if(!md)return;
     downloadBlob(md+footerMarkdown(),"text/markdown;charset=utf-8",reportFileBase()+".md")
 }
+/** Export the current report as a standalone HTML file: clone the content without scripts or toolbars, inline the site CSS, and append the export footer. */
 async function exportHTML(){
     var src=dom.reportContent;
     if(!src)return;
@@ -548,10 +590,12 @@ async function exportHTML(){
         "</head>\n<body>\n<div class=\"report\">"+clone.innerHTML+"</div>\n"+footerHTML()+"\n</body>\n</html>\n";
     downloadBlob(doc,"text/html;charset=utf-8",reportFileBase()+".html")
 }
+/** Export via the browser print dialog after refreshing the export footer (the print stylesheet produces the PDF). */
 function exportPDF(){
     updateExportFooter();
     setTimeout(function(){window.print()},60)
 }
+/** Insert the export toolbar (Download MD / HTML / PDF buttons) above the report content, replacing any previous toolbar; no toolbar when there is no report. */
 function addExportToolbar(){
     var existing=document.getElementById("export-toolbar");
     if(existing)existing.remove();
@@ -571,6 +615,7 @@ function addExportToolbar(){
 // ---- v0.2.0 comparative: multi-ticker input, validation, /api/compare ----
 var COMPARE_MIN=2,COMPARE_MAX=5;
 
+/** Parse a comparison input into distinct uppercased tickers, splitting on whitespace and commas and dropping duplicates and empties. */
 function parseTickers(raw){
     var seen={},out=[];
     (raw||"").split(/[\s,]+/).forEach(function(t){
@@ -579,8 +624,11 @@ function parseTickers(raw){
     });
     return out
 }
+/** Show a message in the comparison error box. */
 function showCompareError(msg){if(dom.compareError){dom.compareError.hidden=false;dom.compareError.textContent=msg}}
+/** Hide the comparison error box and clear its text. */
 function hideCompareError(){if(dom.compareError){dom.compareError.hidden=true;dom.compareError.textContent=""}}
+/** Set the comparison loading state: disable the compare button and swap its label for the spinner. */
 function setCompareLoading(v){
     isLoading=v;
     if(dom.btnCompare)dom.btnCompare.disabled=v;
@@ -592,6 +640,7 @@ function setCompareLoading(v){
 // "Report prepared on ..." line. Strip that trailer so the shared UI export
 // footer (footerMarkdown/footerHTML) is appended exactly once, identical to
 // the single-ticker exports. Disclaimer + compliance lines are kept.
+/** Strip the server markdown's own trailing prepared-on trailer (and trailing rules/blank lines) so the shared UI export footer is appended exactly once. */
 function stripPreparedOnTrailer(md){
     if(!md)return"";
     var lines=md.split("\n");
@@ -602,6 +651,7 @@ function stripPreparedOnTrailer(md){
     }
     return lines.join("\n")
 }
+/** Run a comparison: validate 2–5 distinct well-formed tickers, POST to /api/compare, and render the comparative report with its meta bar and tab. */
 async function runCompare(){
     hideCompareError();
     var tickers=parseTickers(dom.compareTickers?dom.compareTickers.value:"");
@@ -632,6 +682,7 @@ async function runCompare(){
         setTimeout(function(){dom.status.hidden=true},1500)
     }catch(err){showError(err.message||"Comparative pipeline failed.")}finally{setCompareLoading(false)}
 }
+/** Render the comparison meta bar: mode, analyzed tickers and count, plus requested tickers and excluded count when they differ. */
 function renderCompareMetaBar(data){
     data=data||{};
     var rep=data.report||{};
@@ -643,6 +694,7 @@ function renderCompareMetaBar(data){
     if(errs.length)items.push(["Excluded",errs.length]);
     dom.metaBar.innerHTML=items.map(function(p){return'<div class="meta-bar__item"><span class="meta-bar__label">'+esc(p[0])+':</span> '+esc(String(p[1]))+'</div>'}).join("")
 }
+/** Render the single Comparison tab for a comparison result, labelled with the analyzed tickers. */
 function renderCompareTabs(data){
     dom.reportTabs.innerHTML="";
     data=data||{};
@@ -658,6 +710,7 @@ function renderCompareTabs(data){
     dom.reportContent.setAttribute("aria-labelledby","report-tab-compare");
 }
 
+/** Convert report markdown to HTML in the browser: preserve embedded chart blocks, escape the rest, then apply the house markdown subset (headings, emphasis, code, links, tables, lists). */
 function mdToHTML(md){
     var h=md;
     var preserved=[];

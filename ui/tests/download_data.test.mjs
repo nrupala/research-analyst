@@ -32,6 +32,7 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_JS = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
+/** Load app.js into a fresh DOM shim (an element class with id registry, including insertBefore, where getElementById never returns null) and return the app context for assertions. */
 function loadApp(opts = {}) {
   const registry = new Map();
   class El {

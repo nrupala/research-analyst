@@ -47,9 +47,11 @@ class StubOrchestrator:
     """Stands in for ResearchOrchestrator — returns a typed ResearchResponse."""
 
     def __init__(self, fail: set[str] | None = None) -> None:
+        """Create a stub orchestrator that fails for the given set of tickers."""
         self.fail = fail or set()
 
     async def run(self, request):
+        """Stub orchestrator run: raise for tickers in the fail set, otherwise return a minimal comprehensive research response."""
         if request.ticker in self.fail:
             raise RuntimeError("boom")
         report = ReportOutput(
@@ -71,6 +73,7 @@ class StubOrchestrator:
 
 
 def _watchlist(tmp_path: Path, tickers: list[str]) -> Path:
+    """Write a watchlist JSON file with the given tickers into a temp directory and return its path."""
     p = tmp_path / "wl.json"
     p.write_text(json.dumps({"tickers": tickers}), encoding="utf-8")
     return p
@@ -90,6 +93,7 @@ def _sync(tmp_path: Path, tickers: list[str], fail: set[str] | None = None):
 
 
 def test_read_watchlist_valid():
+    """Verify a watchlist file reads back with tickers normalized to uppercase."""
     import tempfile
 
     with tempfile.TemporaryDirectory() as d:
@@ -100,6 +104,7 @@ def test_read_watchlist_valid():
 
 
 def test_read_watchlist_invalid():
+    """Verify an empty watchlist file raises a validation error."""
     import tempfile
 
     import pytest
@@ -112,6 +117,7 @@ def test_read_watchlist_invalid():
 
 
 def test_sync_writes_sqlite_and_ndjson(tmp_path):
+    """Verify a sync writes the SQLite bundle index and one NDJSON bundle per ticker, with the bundle payload carrying the comprehensive report."""
     result, out = _sync(tmp_path, ["AAPL", "MSFT"])
     assert result.succeeded == ["AAPL", "MSFT"]
     assert result.failed == {}
@@ -130,6 +136,7 @@ def test_sync_writes_sqlite_and_ndjson(tmp_path):
 
 
 def test_sync_incremental_skip(tmp_path):
+    """Verify a second sync within the max-age window skips the fresh ticker instead of re-researching it."""
     _, out = _sync(tmp_path, ["AAPL"])
     # second run with a positive max-age skips the fresh ticker
     wl = _watchlist(tmp_path, ["AAPL"])
@@ -144,6 +151,7 @@ def test_sync_incremental_skip(tmp_path):
 
 
 def test_sync_isolates_failures(tmp_path):
+    """Verify one ticker's failure is isolated: the other succeeds, the failure is recorded, and no bundle file is written for the failed ticker."""
     result, out = _sync(tmp_path, ["AAPL", "BROKEN"], fail={"BROKEN"})
     assert result.succeeded == ["AAPL"]
     assert "BROKEN" in result.failed
@@ -151,6 +159,7 @@ def test_sync_isolates_failures(tmp_path):
 
 
 def test_sync_result_serializable():
+    """Verify the sync result serializes with its summary counts and schema version."""
     r = SyncResult()
     r.succeeded = ["A"]
     r.failed = {"B": "err"}

@@ -68,10 +68,12 @@ class _FakeYF:
     """Stands in for yfinance.Ticker — .info only, no network."""
 
     def __init__(self, ticker: str):
+        """Create a fake yfinance ticker handle for the given symbol."""
         self._ticker = ticker
 
     @property
     def info(self) -> dict:
+        """Return the fake ticker's info dict, raising for tickers in the failing set to simulate an enrichment failure."""
         if self._ticker in _FAILING:
             raise RuntimeError("simulated enrichment failure")
         return {
@@ -106,6 +108,7 @@ def _provider(caps: dict | None = None) -> MarketDataProvider:
 
 async def _run(prov: MarketDataProvider, max_peers: int = 8):
     # Retry backoff must not sleep in tests.
+    """Fetch sector peers with provenance from a provider with retry backoff patched out, returning the result."""
     with patch.object(md.asyncio, "sleep", new=AsyncMock()):
         return await MarketDataProvider.get_sector_peers_with_provenance(prov, "AAPL", max_peers)
 

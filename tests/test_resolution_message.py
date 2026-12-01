@@ -39,19 +39,23 @@ from research_analyst.orchestrator import ResearchOrchestrator
 
 class _FakeSEC:
     async def __aenter__(self):
+        """Fake SEC provider async entry: return the provider itself."""
         return self
 
     async def __aexit__(self, *exc):
+        """Fake SEC provider async exit: no-op."""
         return None
 
     async def get_company_profile(self, ticker):
         # The real SEC validator's wording for a dotted symbol.
+        """Fake SEC profile lookup: raise the real SEC validator's wording for a dotted symbol."""
         raise ValueError(
             f"Invalid ticker '{ticker}': must be 1-5 uppercase letters."
         )
 
 
 def test_unresolvable_international_ticker_message(monkeypatch):
+    """Verify an unresolvable international ticker produces the exchange-suffix guidance message, not the US-only 1-5-uppercase wording leaked from the SEC validator."""
     orch = ResearchOrchestrator()
 
     async def _no_listing(ticker):

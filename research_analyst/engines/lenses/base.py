@@ -108,8 +108,10 @@ def pct_change(current: float | None, prior: float | None) -> float | None:
 
 
 def _pct(v: float | None) -> str:
+    """Format a fraction as a one-decimal percentage for lens output, or n/a when missing."""
     return "n/a" if v is None else f"{v:.1%}"
 
 
 def _x(v: float | None, digits: int = 1) -> str:
+    """Format a multiple with an x suffix at the given precision for lens output, or n/a when missing."""
     return "n/a" if v is None else f"{v:.{digits}f}x"

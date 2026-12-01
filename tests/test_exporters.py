@@ -55,6 +55,7 @@ from research_analyst.server import negotiate_format
 
 
 def test_json_schemas_all_covers_every_endpoint():
+    """Verify the schema bundle covers exactly the research, compare, resolve, and quant endpoints, each with its canonical $id, version comment, and properties."""
     schemas = json_schemas_all()
     assert set(schemas) == {"research", "compare", "resolve", "quant"}
     for name, schema in schemas.items():
@@ -64,6 +65,7 @@ def test_json_schemas_all_covers_every_endpoint():
 
 
 def test_json_schema_typed_fields_resolved():
+    """Verify the research schema resolves typed fields: reports reference ReportOutput (not a loose dict) and metadata is present."""
     from research_analyst.api_models import ResearchAPIResponse
 
     schema = json_schema_for(ResearchAPIResponse, "research")
@@ -75,12 +77,14 @@ def test_json_schema_typed_fields_resolved():
 
 
 def test_json_schemas_match_wire_payload():
+    """Verify the research schema's properties include schema_version, as the wire payload carries."""
     schemas = json_schemas_all()
     # schema_version is part of every endpoint payload schema
     assert "schema_version" in schemas["research"]["properties"]
 
 
 def test_json_schema_quant_endpoint_typed():
+    """Verify the quant endpoint schema carries the ticker and the typed trends, valuation, forensics, allocation, and DuPont sections."""
     schemas = json_schemas_all()
     props = schemas["quant"]["properties"]
     assert "ticker" in props
@@ -95,6 +99,7 @@ def test_json_schema_quant_endpoint_typed():
 
 
 def test_ts_definitions_core_shapes():
+    """Verify the generated TypeScript carries the auto-generated banner, the schema-version constant, and the four endpoint response interfaces."""
     ts = ts_definitions()
     assert "Auto-generated" in ts
     assert f'export const RA_SCHEMA_VERSION = "{SCHEMA_VERSION}";' in ts
@@ -108,6 +113,7 @@ def test_ts_definitions_core_shapes():
 
 
 def test_ts_definitions_nested_models_and_enums():
+    """Verify nested models reachable from the payloads (ReportOutput, ResearchMetadata) are emitted and enum fields become literal unions."""
     ts = ts_definitions()
     assert "export interface ReportOutput {" in ts  # reachable through research payload
     assert "export interface ResearchMetadata {" in ts
@@ -125,10 +131,12 @@ def test_ts_definitions_no_unresolved_unknown():
 
 
 def test_ts_definitions_deterministic():
+    """Verify TypeScript generation is deterministic: two runs produce identical output."""
     assert ts_definitions() == ts_definitions()
 
 
 def test_ts_definitions_emit_file(tmp_path):
+    """Verify the schema-export command writes exactly the four endpoint schema JSON files plus types.d.ts with its auto-generated banner."""
     from research_analyst.cli import _cmd_schema_export
 
     class _Args:
@@ -153,6 +161,7 @@ def test_ts_definitions_emit_file(tmp_path):
 
 
 def _sample_payload() -> dict:
+    """Return a sample research payload with scalar, boolean, null, list, and nested-dict values for XML round-trip tests."""
     return {
         "schema_version": SCHEMA_VERSION,
         "request_id": "r1",
@@ -165,6 +174,7 @@ def _sample_payload() -> dict:
 
 
 def _xml_roundtrip(text: str) -> dict:
+    """Parse exported XML back into a dict of tag to decoded value (the test's inverse of the exporter)."""
     root = ET.fromstring(text)
     out: dict = {}
     for el in root:
@@ -173,6 +183,7 @@ def _xml_roundtrip(text: str) -> dict:
 
 
 def _xml_value(el: ET.Element):
+    """Decode one XML element back to a Python value: null-marked elements to None, repeated children to a list, other children to a dict, and scalar text to bool, int, or string."""
     if set(el.attrib) == {"null"} and el.attrib["null"] == "true":
         return None
     children = list(el)
@@ -192,6 +203,7 @@ def _xml_value(el: ET.Element):
 
 
 def test_xml_roundtrip_scalars_and_nesting():
+    """Verify a payload exported to XML decodes back to the same scalars, booleans, null, list, and nested values."""
     text = xml_from_dict(_sample_payload(), "research")
     assert text.startswith("<?xml")
     decoded = _xml_roundtrip(text)
@@ -204,6 +216,7 @@ def test_xml_roundtrip_scalars_and_nesting():
 
 
 def test_xml_tag_sanitization():
+    """Verify dict keys with spaces become underscore tag names in the XML export while other characters pass through as the exporter defines."""
     text = xml_from_dict({"my field": "v", "a-b.c": 2}, "root")
     assert "my_field" in text
     assert "a-b.c" in text
@@ -215,11 +228,13 @@ def test_xml_tag_sanitization():
 
 
 def test_negotiate_format_query_priority():
+    """Verify an explicit format query parameter wins over the Accept header and is case-insensitive."""
     assert negotiate_format("xml", "application/json") == "xml"
     assert negotiate_format("TS", "text/html") == "ts"
 
 
 def test_negotiate_format_accept_header():
+    """Verify format negotiation from the Accept header maps XML, markdown, HTML, TypeScript, and JSON media types to their format keys."""
     assert negotiate_format(None, "application/xml") == "xml"
     assert negotiate_format(None, "text/markdown; charset=utf-8") == "markdown"
     assert negotiate_format(None, "text/html") == "html"
@@ -228,6 +243,7 @@ def test_negotiate_format_accept_header():
 
 
 def test_negotiate_format_unknown_raises():
+    """Verify an unknown requested format raises an HTTP error instead of guessing."""
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException):
@@ -259,6 +275,7 @@ requires_fastapi = pytest.mark.skipif(
 
 
 def _stub_orchestrator() -> object:
+    """Build a stub orchestrator whose run returns a canned comprehensive response for Stub Corp."""
     class StubOrchestrator:
         async def run(self, request: ResearchRequest) -> ResearchResponse:
             report = ReportOutput(
@@ -282,6 +299,7 @@ def _stub_orchestrator() -> object:
 
 
 def _client() -> TestClient:  # type: ignore[name-defined]
+    """Build a test client for the app wired to the stub orchestrator and a wide-open rate limiter."""
     app = create_app(
         orchestrator=_stub_orchestrator(),
         rate_limiter=_IPRateLimiter(rate=1000, burst=1000),
@@ -291,6 +309,7 @@ def _client() -> TestClient:  # type: ignore[name-defined]
 
 @requires_fastapi
 def test_research_endpoint_format_json_has_schema_version():
+    """Verify the default JSON research response carries the schema version and the comprehensive report."""
     resp = _client().post("/api/research", json={"ticker": "AAPL"})
     assert resp.status_code == 200
     data = resp.json()
@@ -300,6 +319,7 @@ def test_research_endpoint_format_json_has_schema_version():
 
 @requires_fastapi
 def test_research_endpoint_format_xml():
+    """Verify the XML format returns an XML research document rooted at research with the ticker element."""
     resp = _client().post("/api/research?format=xml", json={"ticker": "AAPL"})
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("application/xml")
@@ -310,6 +330,7 @@ def test_research_endpoint_format_xml():
 
 @requires_fastapi
 def test_research_endpoint_format_markdown():
+    """Verify the markdown format returns markdown content with the report title."""
     resp = _client().post("/api/research?format=markdown", json={"ticker": "AAPL"})
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/markdown")
@@ -318,12 +339,14 @@ def test_research_endpoint_format_markdown():
 
 @requires_fastapi
 def test_research_endpoint_rejects_html():
+    """Verify the research endpoint rejects the HTML format with 400 (HTML is compare-only)."""
     resp = _client().post("/api/research?format=html", json={"ticker": "AAPL"})
     assert resp.status_code == 400
 
 
 @requires_fastapi
 def test_research_endpoint_accept_header_negotiation():
+    """Verify the research endpoint honors Accept: application/xml without a format parameter."""
     resp = _client().post(
         "/api/research", json={"ticker": "AAPL"}, headers={"Accept": "application/xml"}
     )
@@ -332,6 +355,7 @@ def test_research_endpoint_accept_header_negotiation():
 
 @requires_fastapi
 def test_research_endpoint_typescript_format():
+    """Verify the ts format returns the TypeScript declarations including the ResearchAPIResponse interface."""
     resp = _client().post("/api/research?format=ts", json={"ticker": "AAPL"})
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/typescript")
@@ -340,6 +364,7 @@ def test_research_endpoint_typescript_format():
 
 @requires_fastapi
 def test_compare_endpoint_formats():
+    """Verify the compare endpoint serves HTML and markdown formats with the matching content types."""
     client = _client()
     resp = client.post("/api/compare?format=html", json={"tickers": ["AAPL", "MSFT"]})
     assert resp.status_code == 200
@@ -351,6 +376,7 @@ def test_compare_endpoint_formats():
 
 @requires_fastapi
 def test_unknown_format_rejected():
+    """Verify an unknown format on the research endpoint is rejected with 400."""
     resp = _client().post("/api/research?format=yaml", json={"ticker": "AAPL"})
     assert resp.status_code == 400
 

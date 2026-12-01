@@ -40,6 +40,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _fixture(name: str) -> dict:
+    """Load a recorded EIA series fixture by name as JSON."""
     return json.loads((FIXTURES / f"eia_{name}.json").read_text(encoding="utf-8"))
 
 
@@ -48,11 +49,13 @@ def _fixture(name: str) -> dict:
     (("wti", 101.91), ("brent", 126.55), ("henry_hub", 3.22)),
 )
 def test_parse_real_series(name, value):
+    """Verify each recorded real series (WTI, Brent, Henry Hub) parses to its latest value and date."""
     latest = parse_series_payload(_fixture(name))
     assert latest == (value, date(2026, 10, 14))
 
 
 def test_parse_skips_nulls_and_disorder():
+    """Verify series parsing skips null values and bad dates, tolerates out-of-order rows, and returns None for empty payloads."""
     payload = {
         "response": {
             "data": [
@@ -69,11 +72,13 @@ def test_parse_skips_nulls_and_disorder():
 
 
 def test_dormant_without_key(monkeypatch):
+    """Verify the EIA provider returns None when no API key is configured (dormant by design)."""
     monkeypatch.setattr(settings.market, "eia_api_key", "")
     assert asyncio.run(EiaProvider().get_latest_energy_prices()) is None
 
 
 def test_populates_from_fixtures(monkeypatch):
+    """Verify the provider assembles WTI, Brent, and Henry Hub spot prices from the recorded fixtures with the as-of date."""
     monkeypatch.setattr(settings.market, "eia_api_key", "test-key")
     by_series = {
         eia.WTI_SERIES: _fixture("wti"),
@@ -92,6 +97,7 @@ def test_populates_from_fixtures(monkeypatch):
 
 
 def test_partial_failure_degrades_per_series(monkeypatch):
+    """Verify one series failing leaves its price missing while the others populate."""
     monkeypatch.setattr(settings.market, "eia_api_key", "test-key")
 
     def flaky(series_id, api_key):

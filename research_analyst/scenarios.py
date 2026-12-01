@@ -71,6 +71,7 @@ class ScenarioStore:
     """Persisted saved scenarios (JSON file; in-memory for tests)."""
 
     def __init__(self, path: Path | str | None = None) -> None:
+        """Create a saved-scenario store, optionally backed by a JSON file at path, loading any existing scenarios."""
         self._path = Path(path) if path else None
         self._scenarios: dict[str, SavedScenario] = {}
         self._lock = threading.RLock()
@@ -108,6 +109,7 @@ class ScenarioStore:
             return scenario
 
     def list_for_key(self, key_id: str) -> list[SavedScenario]:
+        """List the scenarios owned by an API key, oldest first."""
         with self._lock:
             owned = [s for s in self._scenarios.values() if s.key_id == key_id]
         return sorted(owned, key=lambda s: s.created_at_utc)
@@ -124,6 +126,7 @@ class ScenarioStore:
             return True
 
     def by_share_token(self, token: str) -> SavedScenario | None:
+        """Find a scenario by its share token, comparing tokens in constant time; None when no scenario matches."""
         with self._lock:
             for scenario in self._scenarios.values():
                 if secrets.compare_digest(scenario.share_token, token):
@@ -131,6 +134,7 @@ class ScenarioStore:
         return None
 
     def _load(self) -> None:
+        """Load persisted scenarios into memory, skipping malformed entries; an unreadable file leaves the store empty with a warning."""
         try:
             assert self._path is not None
             data = json.loads(self._path.read_text(encoding="utf-8"))
@@ -145,6 +149,7 @@ class ScenarioStore:
             self._scenarios[scenario.scenario_id] = scenario
 
     def _save(self) -> None:
+        """Persist all saved scenarios to the backing JSON file; failures are logged, not raised."""
         if not self._path:
             return
         try:

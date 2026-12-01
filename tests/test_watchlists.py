@@ -21,6 +21,7 @@ from research_analyst.watchlists import MAX_WATCHLIST_TICKERS_PER_KEY, Watchlist
 
 
 def _client(store=None, watchlists=None, metering=None):
+    """Build a test client wired with the given key store, watchlist store, and metering recorder and a permissive rate limiter."""
     app = create_app(
         rate_limiter=_IPRateLimiter(rate=1000, burst=1000),
         key_store=store,
@@ -31,6 +32,7 @@ def _client(store=None, watchlists=None, metering=None):
 
 
 def _key(store: KeyStore) -> str:
+    """Create an API-access key on the api_pro plan and return its raw key."""
     _, raw = store.create("api", {API_ACCESS}, plan="api_pro")
     return raw
 
@@ -41,6 +43,7 @@ def _key(store: KeyStore) -> str:
 
 
 def test_store_add_list_remove_and_isolation(tmp_path):
+    """Verify the watchlist store: adds are idempotent, lists are per-key isolated in insertion order, and removes only affect the owner's entries."""
     store = WatchlistStore(path=tmp_path / "watchlists.json")
     entry, created = store.add("k1", "AAPL")
     assert created is True
@@ -57,6 +60,7 @@ def test_store_add_list_remove_and_isolation(tmp_path):
 
 
 def test_store_persistence_round_trip(tmp_path):
+    """Verify watchlist entries persist to disk and reload under the same key."""
     path = tmp_path / "watchlists.json"
     WatchlistStore(path=path).add("k1", "PETR4.SA")
     store2 = WatchlistStore(path=path)
@@ -64,6 +68,7 @@ def test_store_persistence_round_trip(tmp_path):
 
 
 def test_store_per_key_cap(tmp_path):
+    """Verify the per-key watchlist cap refuses adds beyond the maximum while other keys are unaffected."""
     store = WatchlistStore(path=tmp_path / "watchlists.json")
     for i in range(MAX_WATCHLIST_TICKERS_PER_KEY):
         assert store.add("k1", f"T{i}") is not None
@@ -78,6 +83,7 @@ def test_store_per_key_cap(tmp_path):
 
 
 def test_dormant_without_key_store():
+    """Verify all watchlist endpoints answer 503 when no key store is configured."""
     client = _client(store=None)
     assert client.get("/api/watchlist").status_code == 503
     assert client.post("/api/watchlist", json={"ticker": "AAPL"}).status_code == 503
@@ -85,6 +91,7 @@ def test_dormant_without_key_store():
 
 
 def test_key_required():
+    """Verify watchlist endpoints require a valid key (401 without or with a bogus one)."""
     store = KeyStore()
     _key(store)
     client = _client(store=store, watchlists=WatchlistStore())
@@ -94,6 +101,7 @@ def test_key_required():
 
 
 def test_add_list_delete_flow_and_isolation():
+    """Verify the watchlist HTTP flow: add normalizes and is idempotent (201 then 200), invalid tickers get 400, lists are per-key isolated, and only the owner can delete."""
     store = KeyStore()
     raw_a = _key(store)
     raw_b = _key(store)
@@ -120,6 +128,7 @@ def test_add_list_delete_flow_and_isolation():
 
 
 def test_quotes_carry_source_labels_and_nulls():
+    """Verify watchlist quotes carry the price with its source label and as-of date, and a ticker with no data gets null price and source — never a fabricated quote."""
     store = KeyStore()
     raw = _key(store)
 
