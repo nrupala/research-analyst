@@ -66,6 +66,10 @@ class StatementSeries:
     #: Oldest → newest. Every series below has exactly this length.
     periods: list[FiscalPeriod]
 
+    #: Data lineage (E3): provider/filing source of the statements this
+    #: series was built from. None when unstamped — never guessed.
+    source: str | None = None
+
     # ---- income statement ----
     revenue: Series = field(default_factory=list)
     gross_profit: Series = field(default_factory=list)

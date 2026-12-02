@@ -216,6 +216,11 @@ def test_additions_leave_preexisting_keys_unchanged():
         "implied_perpetual_growth",
         "discount_rate_used",
         "sensitivity",
+        # Wave 1 additions (A1/A2/A3 blocks + the DCF family's rate source).
+        "wacc_buildup",
+        "dcf_fade",
+        "monte_carlo",
+        "discount_rate_source",
     }
     # Scalars carry the same values the engine computes directly.
     assert r["trends"]["revenue_cagr"] == trends_engine.series_cagr(s.revenue)

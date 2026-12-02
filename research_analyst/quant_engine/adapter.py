@@ -27,11 +27,14 @@ TypeScript contract (quant/src/types.ts).
 Provider coverage (wired 2026-09-29): interest/tax expense, SGA,
 depreciation & amortization, retained earnings, net PPE, current
 assets/liabilities, receivables, EBIT and share counts are fetched by both
-providers. Any of these series may still be entirely absent on a given
-ticker — callers must surface that via :func:`missing_series_inputs` rather
-than fabricate numbers.
+providers. Wave 1 (2026-12-02, D1) added inventory and accounts payable —
+the last two balance-sheet series the forensics layer consumes — across
+the EDGAR, market-data, CVM and EDINET builders, and every statement now
+carries its provider source for the E3 lineage record. Any of these series
+may still be entirely absent on a given ticker — callers must surface that
+via :func:`missing_series_inputs` rather than fabricate numbers.
 """
-# Module: research_analyst/quant_engine/adapter.py | Version: 0.2.0 | Updated: 2026-09-29
+# Module: research_analyst/quant_engine/adapter.py | Version: 0.3.0 | Updated: 2026-12-02
 
 from __future__ import annotations
 
@@ -61,6 +64,8 @@ QUANT_INPUT_KEYS: tuple[str, ...] = (
     "retained_earnings",
     "ppe_net",
     "receivables",
+    "inventory",
+    "accounts_payable",
     "shares_outstanding",
     "price",
 )
@@ -122,9 +127,13 @@ def from_financial_statements(statements: list[FinancialStatement], ticker: str)
 
     n = len(ordered)
     blank = [None] * n  # unmapped engine keys stay all-None (never fabricated)
+    # Lineage (E3): the first stamped source among the statements, in
+    # period order. Unstamped statements leave it None — never guessed.
+    source = next((s.source for s in ordered if s.source), None)
     series = StatementSeries(
         ticker=ticker,
         currency=None,  # set by callers that know the listing currency
+        source=source,
         periods=[
             FiscalPeriod(
                 period=s.period,
@@ -153,12 +162,12 @@ def from_financial_statements(statements: list[FinancialStatement], ticker: str)
         total_liabilities=col(lambda s: s.total_liabilities),
         retained_earnings=col(lambda s: s.retained_earnings),
         ppe_net=col(lambda s: s.ppe_net),
-        accounts_payable=list(blank),
+        accounts_payable=col(lambda s: s.accounts_payable),
         total_debt=col(lambda s: s.total_debt),
         cash=col(lambda s: s.cash_and_equivalents),
         current_assets=col(lambda s: s.current_assets),
         current_liabilities=col(lambda s: s.current_liabilities),
-        inventory=list(blank),
+        inventory=col(lambda s: s.inventory),
         receivables=col(lambda s: s.receivables),
         # ---- other ----
         interest_expense=outflow(lambda s: s.interest_expense),

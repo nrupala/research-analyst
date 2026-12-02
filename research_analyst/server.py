@@ -1204,6 +1204,7 @@ def create_app(
         ticker: str,
         discount_rate: float | None,
         scenarios: str | None,
+        wacc_inputs: dict[str, float] | None = None,
     ) -> QuantAPIResponse:
         """Compute for a quant request (shared by /api/research/quant
         and the MCP quant tool, so both serve the identical study).
@@ -1271,6 +1272,12 @@ def create_app(
             "currency": getattr(profile, "currency", None),
             "discount_rate": discount_rate,
         }
+        # A1 WACC build-up inputs (analyst-supplied market observables:
+        # beta, risk-free rate, equity risk premium, optional target
+        # weights). Absent keys stay absent — the payload names them
+        # missing rather than the server inventing values.
+        if wacc_inputs:
+            market.update(wacc_inputs)
         if market["currency"]:
             series.currency = market["currency"]  # type: ignore[assignment]
 
@@ -1333,6 +1340,8 @@ def create_app(
             forensics=results["forensics"],
             valuation=results["valuation"],
             allocation=results["allocation"],
+            mean_reversion=results["mean_reversion"],
+            lineage=results["lineage"],
             expected_value=QuantExpectedValuePayload(
                 expected=ev_expected,
                 contributions=ev_contribs,
@@ -1349,6 +1358,11 @@ def create_app(
         ticker: str = Query(..., min_length=1, max_length=20),
         discount_rate: float | None = Query(default=None),
         scenarios: str | None = Query(default=None),
+        beta: float | None = Query(default=None),
+        risk_free_rate: float | None = Query(default=None),
+        equity_risk_premium: float | None = Query(default=None),
+        target_equity_weight: float | None = Query(default=None),
+        target_debt_weight: float | None = Query(default=None),
     ) -> QuantAPIResponse:
         """Quant engine results for a ticker (metered; X-RA-Key gate applies
         under the same activation semantics as the other data endpoints).
@@ -1361,7 +1375,10 @@ def create_app(
         data) enabling the implied-growth inversions. Optional ``scenarios``
         is a URL-encoded JSON array of {label, value, probability} for the
         expected-value computation; when absent, expected_value is null with
-        a reason.
+        a reason. The optional ``beta`` / ``risk_free_rate`` /
+        ``equity_risk_premium`` (and optional target capital-structure
+        weights) drive the A1 WACC build-up; when they are absent the
+        payload names them missing instead of assuming values.
         """
 
         client_ip = request.client.host if request.client else "unknown"
@@ -1370,7 +1387,18 @@ def create_app(
         _require_api_key(request)
         _api_access_gate(request)
 
-        api_response = await _serve_quant(ticker, discount_rate, scenarios)
+        wacc_inputs = {
+            k: v
+            for k, v in {
+                "beta": beta,
+                "risk_free_rate": risk_free_rate,
+                "equity_risk_premium": equity_risk_premium,
+                "target_equity_weight": target_equity_weight,
+                "target_debt_weight": target_debt_weight,
+            }.items()
+            if v is not None
+        }
+        api_response = await _serve_quant(ticker, discount_rate, scenarios, wacc_inputs)
         _meter(request, "quant")
         return api_response
 
@@ -1444,6 +1472,36 @@ def create_app(
                         "description": (
                             "Optional analyst assumption (not observed data) "
                             "enabling the implied-growth inversions."
+                        ),
+                    },
+                    "beta": {
+                        "type": "number",
+                        "description": (
+                            "Optional levered beta for the WACC build-up (A1)."
+                        ),
+                    },
+                    "risk_free_rate": {
+                        "type": "number",
+                        "description": (
+                            "Optional risk-free rate for the WACC build-up (A1)."
+                        ),
+                    },
+                    "equity_risk_premium": {
+                        "type": "number",
+                        "description": (
+                            "Optional equity risk premium for the WACC build-up (A1)."
+                        ),
+                    },
+                    "target_equity_weight": {
+                        "type": "number",
+                        "description": (
+                            "Optional target equity weight for the WACC build-up (A1)."
+                        ),
+                    },
+                    "target_debt_weight": {
+                        "type": "number",
+                        "description": (
+                            "Optional target debt weight for the WACC build-up (A1)."
                         ),
                     },
                     "scenarios": {
@@ -1617,10 +1675,23 @@ def create_app(
         """The quant tool: _serve_quant's payload, verbatim."""
         discount = arguments.get("discount_rate")
         scenarios = arguments.get("scenarios")
+        wacc_inputs = {
+            k: float(arguments[k])
+            for k in (
+                "beta",
+                "risk_free_rate",
+                "equity_risk_premium",
+                "target_equity_weight",
+                "target_debt_weight",
+            )
+            if isinstance(arguments.get(k), (int, float))
+            and not isinstance(arguments.get(k), bool)
+        }
         api_response = await _serve_quant(
             ticker,
             float(discount) if isinstance(discount, (int, float)) else None,
             json.dumps(scenarios) if scenarios is not None else None,
+            wacc_inputs,
         )
         payload = api_response.model_dump(mode="json")
         return {
@@ -1834,6 +1905,20 @@ def create_app(
                 return _mcp_error(
                     req_id, -32602, "Invalid params: 'discount_rate' must be a number."
                 )
+            for _wk in (
+                "beta",
+                "risk_free_rate",
+                "equity_risk_premium",
+                "target_equity_weight",
+                "target_debt_weight",
+            ):
+                _wv = arguments.get(_wk)
+                if _wv is not None and (
+                    isinstance(_wv, bool) or not isinstance(_wv, (int, float))
+                ):
+                    return _mcp_error(
+                        req_id, -32602, f"Invalid params: '{_wk}' must be a number."
+                    )
             scenarios = arguments.get("scenarios")
             if scenarios is not None and not isinstance(scenarios, list):
                 return _mcp_error(

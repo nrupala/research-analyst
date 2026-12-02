@@ -188,6 +188,61 @@ class QuantSensitivityPayload(BaseModel):
     cols: QuantSensitivityAxis
     values: list[list[float | None]] = Field(default_factory=list)
     base: QuantSensitivityBase = Field(default_factory=QuantSensitivityBase)
+class QuantWaccBuildupPayload(BaseModel):
+    """A1 WACC build-up: every intermediate of the CAPM/Hamada chain."""
+
+    wacc: float | None = None
+    cost_of_equity: float | None = None
+    after_tax_cost_of_debt: float | None = None
+    pretax_cost_of_debt: float | None = None
+    unlevered_beta: float | None = None
+    relevered_beta: float | None = None
+    debt_equity_current: float | None = None
+    debt_equity_target: float | None = None
+    equity_weight: float | None = None
+    debt_weight: float | None = None
+    weights_basis: str = "current_market"
+    tax_rate: float | None = None
+    missing: list[str] = Field(default_factory=list)
+
+
+class QuantDcfFadePayload(BaseModel):
+    """A3 deterministic DCF on a linear growth-fade schedule."""
+
+    growth_rates: list[float] | None = None
+    cash_flows: list[float | None] | None = None
+    pv_explicit: float | None = None
+    pv_terminal: float | None = None
+    enterprise_value: float | None = None
+    per_share: float | None = None
+    start_growth: float | None = None
+    terminal_growth: float | None = None
+    discount_rate: float | None = None
+    discount_rate_source: str | None = None
+
+
+class QuantMonteCarloPayload(BaseModel):
+    """A2 seeded Monte Carlo DCF distribution summary."""
+
+    p10: float | None = None
+    p50: float | None = None
+    p90: float | None = None
+    mean: float | None = None
+    stdev: float | None = None
+    per_share_p10: float | None = None
+    per_share_p50: float | None = None
+    per_share_p90: float | None = None
+    n_paths: int | None = None
+    n_included: int = 0
+    n_excluded: int = 0
+    growth_mean: float | None = None
+    growth_sd: float | None = None
+    margin_mean: float | None = None
+    margin_sd: float | None = None
+    wacc_mean: float | None = None
+    wacc_sd: float | None = None
+    seed: int | None = None
+    missing: list[str] = Field(default_factory=list)
 
 
 class QuantValuationPayload(BaseModel):
@@ -200,6 +255,44 @@ class QuantValuationPayload(BaseModel):
     # model inputs (discount rate, FCF, implied growth, net debt, shares)
     # are not all present — the gap is named in missing_inputs instead.
     sensitivity: QuantSensitivityPayload | None = None
+    # Wave 1 (2026-12-02): A1/A3/A2 blocks + which rate the DCF family used.
+    wacc_buildup: QuantWaccBuildupPayload = Field(default_factory=QuantWaccBuildupPayload)
+    dcf_fade: QuantDcfFadePayload = Field(default_factory=QuantDcfFadePayload)
+    monte_carlo: QuantMonteCarloPayload = Field(default_factory=QuantMonteCarloPayload)
+    discount_rate_source: str | None = None
+
+
+class QuantReversionSeriesPayload(BaseModel):
+    """E5 mean-reversion path for one series, target basis named."""
+
+    current: float | None = None
+    target: float | None = None
+    target_basis: str | None = None
+    half_life_years: float | None = None
+    path: list[float] | None = None
+
+
+class QuantMeanReversionPayload(BaseModel):
+    net_margin: QuantReversionSeriesPayload = Field(
+        default_factory=QuantReversionSeriesPayload
+    )
+    revenue_growth: QuantReversionSeriesPayload = Field(
+        default_factory=QuantReversionSeriesPayload
+    )
+
+
+class QuantLineageEntryPayload(BaseModel):
+    """E3 lineage for one input series: source + as-of coverage."""
+
+    series: str
+    source: str | None = None
+    periods_with_data: int = 0
+    as_of: str | None = None
+
+
+class QuantLineagePayload(BaseModel):
+    source: str | None = None
+    entries: list[QuantLineageEntryPayload] = Field(default_factory=list)
 
 
 class QuantAllocationPayload(BaseModel):
@@ -244,6 +337,11 @@ class QuantAPIResponse(BaseModel):
     forensics: QuantForensicsPayload = Field(default_factory=QuantForensicsPayload)
     valuation: QuantValuationPayload = Field(default_factory=QuantValuationPayload)
     allocation: QuantAllocationPayload = Field(default_factory=QuantAllocationPayload)
+    # Wave 1 (2026-12-02): E5 mean reversion + E3 data lineage.
+    mean_reversion: QuantMeanReversionPayload = Field(
+        default_factory=QuantMeanReversionPayload
+    )
+    lineage: QuantLineagePayload = Field(default_factory=QuantLineagePayload)
     expected_value: QuantExpectedValuePayload = Field(default_factory=QuantExpectedValuePayload)
     missing_inputs: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)

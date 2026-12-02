@@ -909,3 +909,48 @@ def test_mcp_internal_key_still_needs_api_access():
     client = _client(store=store, metering=MeteringRecorder())
     r = _call(client, "research", {"ticker": "AAPL"}, raw=raw)
     assert r.status_code == 403  # entitlement checks unchanged for internal
+
+
+def test_mcp_quant_wacc_args_reach_the_buildup_block():
+    """Verify the Wave 1 WACC arguments ride the MCP quant tool into the
+    payload's wacc_buildup block, and that the inputs this sparse fixture
+    cannot supply (tax rate, cost of debt, market equity) are named
+    missing rather than assumed."""
+    store = KeyStore()
+    _, raw = _issue(store)
+    client = _quant_client(store, MeteringRecorder(), [_stmt(2021 + i) for i in range(4)])
+    r = _call(
+        client,
+        "quant",
+        {
+            "ticker": "TST",
+            "beta": 1.1,
+            "risk_free_rate": 0.04,
+            "equity_risk_premium": 0.05,
+        },
+        raw=raw,
+    )
+    assert r.status_code == 200
+    payload = r.json()["result"]["structuredContent"]
+    wb = payload["valuation"]["wacc_buildup"]
+    assert wb["wacc"] is None  # cannot build on this fixture — honestly null
+    assert "taxRate" in wb["missing"]
+    assert "pretaxCostOfDebt" in wb["missing"]
+    assert "currentMarketEquity" in wb["missing"]
+    assert "leveredBeta" not in wb["missing"]  # it WAS supplied
+    # E5 + E3 blocks ride the same payload.
+    assert "net_margin" in payload["mean_reversion"]
+    entries = {e["series"]: e for e in payload["lineage"]["entries"]}
+    assert entries["revenue"]["periods_with_data"] == 4
+    assert entries["revenue"]["as_of"] == "2024-12-31"
+
+
+def test_mcp_quant_rejects_non_numeric_wacc_arg():
+    """Verify a string beta is a -32602 invalid-params error, like discount_rate."""
+    store = KeyStore()
+    _, raw = _issue(store)
+    client = _quant_client(store, MeteringRecorder(), [_stmt(2024)])
+    r = _call(client, "quant", {"ticker": "TST", "beta": "high"}, raw=raw)
+    body = r.json()
+    assert body["error"]["code"] == -32602
+    assert "beta" in body["error"]["message"]

@@ -234,6 +234,10 @@ class FinancialStatement(BaseModel):
     period: str  # e.g., "FY2025", "Q1 2026"
     period_end_date: date | None = None
     is_annual: bool = True
+    # Data lineage (E3): the provider/filing source that produced this
+    # statement, e.g. "SEC EDGAR companyfacts XBRL". None when the
+    # producing provider did not stamp it — lineage is never guessed.
+    source: str | None = None
 
     # Income Statement
     revenue: Decimal | None = None
@@ -270,6 +274,10 @@ class FinancialStatement(BaseModel):
     retained_earnings: Decimal | None = None
     ppe_net: Decimal | None = None
     receivables: Decimal | None = None
+    # Full balance-sheet detail (D1): without these, DIO/DPO and the
+    # cash-conversion cycle can never compute.
+    inventory: Decimal | None = None
+    accounts_payable: Decimal | None = None
 
     # Cash Flow
     operating_cash_flow: Decimal | None = None

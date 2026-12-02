@@ -29,18 +29,19 @@ language anywhere.
 ``compute_quant_results`` is the single computation path shared by the
 report section and the ``/api/research/quant`` endpoint.
 """
-# Module: research_analyst/reports/quant_section.py | Version: 0.1.0 | Updated: 2026-09-28
+# Module: research_analyst/reports/quant_section.py | Version: 0.2.0 | Updated: 2026-12-02
 
 from __future__ import annotations
 
 import logging
 import math
+import statistics
 from typing import Any
 
 from ..models import Assumption, ReportSection
 from ..quant_engine import allocation, dupont, forensics, guards, trends, valuation
 from ..quant_engine.adapter import missing_series_inputs
-from ..quant_engine.series import StatementSeries
+from ..quant_engine.series import SERIES_KEYS, StatementSeries
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,20 @@ _EDUCATION_NOTE = (
 _TERMINAL_GROWTH = 0.025
 #: Explicit-stage window for the reverse-DCF inversion.
 _EXPLICIT_YEARS = 5
+
+# ---- Wave 1 (2026-12-02) labelled assumptions ----
+# Every value below is an analyst assumption, stated in the payload's
+# ``assumptions`` list wherever it is used — never presented as observed
+# market data (the house rule the discount-rate note already follows).
+#: Monte Carlo path count for the report/API payload (compute budget).
+_MC_PATHS = 2000
+#: Monte Carlo seed — fixed so identical inputs reproduce identical
+#: outputs; the simulation is a deterministic function of its inputs.
+_MC_SEED = 42
+#: Monte Carlo discount-rate dispersion (analyst assumption, 100 bp).
+_MC_WACC_SD = 0.01
+#: Mean-reversion half-life in years (analyst assumption).
+_MR_HALF_LIFE_YEARS = 3.0
 
 
 def _fmt(value: float | None, *, pct: bool = False, digits: int = 2) -> str:
@@ -184,6 +199,17 @@ def compute_quant_results(
     if bm.missing:
         missing.extend(f"beneish_m: {m}" for m in bm.missing)
 
+    # ---- Operating tax rate (shared by Allocation and the A1 build-up) ----
+    tax_rates = [
+        allocation.operating_tax_rate(
+            series.ebit[i] if i < len(series.ebit) else None,
+            series.interest_expense[i] if i < len(series.interest_expense) else None,
+            series.tax_expense[i] if i < len(series.tax_expense) else None,
+        )
+        for i in range(n)
+    ]
+    tax_latest = next((t for t in reversed(tax_rates) if t is not None), None)
+
     # ---- Valuation ----
     ev = market.get("enterprise_value")
     fcf_last = guards.last_value(series.free_cash_flow)
@@ -281,17 +307,205 @@ def compute_quant_results(
     else:
         missing.append("discount_rate (analyst assumption) — implied-growth rows need it")
 
+    # ---- Wave 1 valuation: A1 WACC build-up, A3 fade DCF, A2 Monte Carlo ----
+    price_last = market.get("price")
+    debt_last = guards.last_value(series.total_debt)
+    interest_last = guards.last_value(series.interest_expense)
+    cash_last = guards.last_value(series.cash)
+    net_debt_last = (
+        debt_last - cash_last if debt_last is not None and cash_last is not None else None
+    )
+    # Pre-tax cost of debt implied by the latest filed interest expense —
+    # an observed ratio, labelled as such wherever it is rendered.
+    pretax_rd = (
+        interest_last / debt_last
+        if interest_last is not None and debt_last is not None and debt_last > 0
+        else None
+    )
+    market_equity = (
+        price_last * sh_last
+        if price_last is not None and sh_last is not None and sh_last > 0
+        else None
+    )
+    wacc_res = valuation.wacc_buildup(
+        levered_beta=market.get("beta"),
+        risk_free_rate=market.get("risk_free_rate"),
+        equity_risk_premium=market.get("equity_risk_premium"),
+        tax_rate=tax_latest,
+        pretax_cost_of_debt=pretax_rd,
+        current_market_equity=market_equity,
+        current_market_debt=debt_last,
+        target_equity_weight=market.get("target_equity_weight"),
+        target_debt_weight=market.get("target_debt_weight"),
+    )
+    wacc_buildup_block: dict[str, Any] = {
+        "wacc": wacc_res.wacc,
+        "cost_of_equity": wacc_res.cost_of_equity,
+        "after_tax_cost_of_debt": wacc_res.after_tax_cost_of_debt,
+        "pretax_cost_of_debt": pretax_rd,
+        "unlevered_beta": wacc_res.unlevered_beta,
+        "relevered_beta": wacc_res.relevered_beta,
+        "debt_equity_current": wacc_res.debt_equity_current,
+        "debt_equity_target": wacc_res.debt_equity_target,
+        "equity_weight": wacc_res.equity_weight,
+        "debt_weight": wacc_res.debt_weight,
+        "weights_basis": wacc_res.weights_basis,
+        "tax_rate": tax_latest,
+        "missing": list(wacc_res.missing),
+    }
+    if wacc_res.missing:
+        missing.append("wacc_buildup (needs " + ", ".join(wacc_res.missing) + ")")
+
+    # The DCF family discounts at the built-up WACC when it exists; the
+    # caller-supplied discount rate is the fallback. The source is named
+    # either way — a number never travels without its provenance.
+    if wacc_res.wacc is not None:
+        effective_rate: float | None = wacc_res.wacc
+        discount_rate_source = "wacc_buildup"
+    elif discount_rate is not None:
+        effective_rate = discount_rate
+        discount_rate_source = "analyst_assumption"
+    else:
+        effective_rate = None
+        discount_rate_source = None
+
+    # A3 — deterministic DCF on a linear growth fade (no cliff).
+    fcf_yoy = trends.yoy_growth(series.free_cash_flow)
+    rev_yoy = trends.yoy_growth(series.revenue)
+    fade_start = guards.last_value(fcf_yoy)
+    if fade_start is None:
+        fade_start = guards.last_value(rev_yoy)
+    dcf_fade_block: dict[str, Any] = {
+        "growth_rates": None,
+        "cash_flows": None,
+        "pv_explicit": None,
+        "pv_terminal": None,
+        "enterprise_value": None,
+        "per_share": None,
+        "start_growth": fade_start,
+        "terminal_growth": _TERMINAL_GROWTH,
+        "discount_rate": effective_rate,
+        "discount_rate_source": discount_rate_source,
+    }
+    fade_rates = (
+        valuation.fade_growth_rates(fade_start, _TERMINAL_GROWTH, _EXPLICIT_YEARS)
+        if fade_start is not None
+        else None
+    )
+    dcf_res = (
+        valuation.dcf(fcf_last, fade_rates, effective_rate, _TERMINAL_GROWTH)
+        if fade_rates is not None
+        else None
+    )
+    if dcf_res is not None:
+        dcf_fade_block.update(
+            {
+                "growth_rates": fade_rates,
+                "cash_flows": dcf_res.cash_flows,
+                "pv_explicit": dcf_res.pv_explicit,
+                "pv_terminal": dcf_res.pv_terminal,
+                "enterprise_value": dcf_res.enterprise_value,
+                "per_share": (
+                    (dcf_res.enterprise_value - net_debt_last) / sh_last
+                    if net_debt_last is not None and sh_last is not None and sh_last > 0
+                    else None
+                ),
+            }
+        )
+    else:
+        missing.append(
+            "dcf_fade (needs free_cash_flow history for a start growth rate, "
+            "latest free_cash_flow, and a discount rate)"
+        )
+
+    # A2 — Monte Carlo DCF. Dispersions are OBSERVED historical standard
+    # deviations where the history supports them (>= 3 observations);
+    # only the discount-rate dispersion is an assumption, and it is
+    # labelled in `assumptions` below.
+    rev_last = guards.last_value(series.revenue)
+    rev_yoy_defined = guards.defined(rev_yoy)
+    fcf_margins = guards.defined(trends.margin_series(series.free_cash_flow, series.revenue))
+    growth_sd = statistics.stdev(rev_yoy_defined) if len(rev_yoy_defined) >= 3 else None
+    margin_sd = statistics.stdev(fcf_margins) if len(fcf_margins) >= 3 else None
+    margin_mean = fcf_margins[-1] if fcf_margins else None
+    growth_mean = rev_yoy_defined[-1] if rev_yoy_defined else None
+    mc_block: dict[str, Any] = {
+        "p10": None,
+        "p50": None,
+        "p90": None,
+        "mean": None,
+        "stdev": None,
+        "per_share_p10": None,
+        "per_share_p50": None,
+        "per_share_p90": None,
+        "n_paths": None,
+        "n_included": 0,
+        "n_excluded": 0,
+        "growth_mean": growth_mean,
+        "growth_sd": growth_sd,
+        "margin_mean": margin_mean,
+        "margin_sd": margin_sd,
+        "wacc_mean": effective_rate,
+        "wacc_sd": _MC_WACC_SD,
+        "seed": _MC_SEED,
+        "missing": [],
+    }
+    if (
+        rev_last is not None
+        and growth_mean is not None
+        and growth_sd is not None
+        and margin_mean is not None
+        and margin_sd is not None
+        and effective_rate is not None
+    ):
+        assumptions.append(
+            f"Monte Carlo DCF: {_MC_PATHS} paths, seed {_MC_SEED} (fixed — identical "
+            "inputs reproduce identical outputs). Growth and margin dispersions are "
+            "observed historical standard deviations; the discount-rate dispersion "
+            f"of {_fmt(_MC_WACC_SD, pct=True)} is an analyst assumption."
+        )
+        mc = valuation.monte_carlo_dcf(
+            revenue0=rev_last,
+            growth_mean=growth_mean,
+            growth_sd=growth_sd,
+            margin_mean=margin_mean,
+            margin_sd=margin_sd,
+            wacc_mean=effective_rate,
+            wacc_sd=_MC_WACC_SD,
+            terminal_growth=_TERMINAL_GROWTH,
+            years=_EXPLICIT_YEARS,
+            n_paths=_MC_PATHS,
+            seed=_MC_SEED,
+            net_debt=net_debt_last,
+            shares_outstanding=sh_last,
+        )
+        mc_block.update(
+            {
+                "p10": mc.p10,
+                "p50": mc.p50,
+                "p90": mc.p90,
+                "mean": mc.mean,
+                "stdev": mc.stdev,
+                "per_share_p10": mc.per_share_p10,
+                "per_share_p50": mc.per_share_p50,
+                "per_share_p90": mc.per_share_p90,
+                "n_paths": mc.n_paths,
+                "n_included": mc.n_included,
+                "n_excluded": mc.n_excluded,
+                "missing": list(mc.missing),
+            }
+        )
+        if mc.missing:
+            missing.append("monte_carlo_dcf (" + ", ".join(mc.missing) + ")")
+    else:
+        mc_block["missing"] = [
+            "needs latest revenue, >= 3 years of revenue growth and FCF margin "
+            "history for observed dispersions, and a discount rate"
+        ]
+        missing.append("monte_carlo_dcf (" + mc_block["missing"][0] + ")")
+
     # ---- Allocation ----
     iroic = allocation.incremental_roic(series)
-    tax_rates = [
-        allocation.operating_tax_rate(
-            series.ebit[i] if i < len(series.ebit) else None,
-            series.interest_expense[i] if i < len(series.interest_expense) else None,
-            series.tax_expense[i] if i < len(series.tax_expense) else None,
-        )
-        for i in range(n)
-    ]
-    tax_latest = next((t for t in reversed(tax_rates) if t is not None), None)
     if iroic.average is None:
         missing.append(
             "incremental_roic (needs ebit, interest_expense, tax_expense and "
@@ -300,6 +514,83 @@ def compute_quant_results(
     divp = allocation.dividend_profile(series)
     debtp = allocation.debt_profile(series)
     bb = allocation.buyback_effectiveness(series)
+
+    # ---- E5 mean reversion: fade margins/growth toward a median ----
+    # Target basis is named, never implied: an industry median when the
+    # caller supplies one (market["industry_medians"]), else the
+    # company's own full-history median — a weaker target, labelled so.
+    industry_medians = market.get("industry_medians") or {}
+
+    def _median_or_none(values: list[float]) -> float | None:
+        return statistics.median(values) if values else None
+
+    def _reversion_block(
+        current: float | None, own_history: list[float], industry_key: str
+    ) -> dict[str, Any]:
+        industry_target = industry_medians.get(industry_key)
+        if industry_target is not None:
+            target, basis = industry_target, "industry_median"
+        else:
+            target, basis = _median_or_none(own_history), "own_history_median"
+        path = (
+            trends.mean_reversion_path(current, target, _EXPLICIT_YEARS, _MR_HALF_LIFE_YEARS)
+            if current is not None and target is not None
+            else None
+        )
+        return {
+            "current": current,
+            "target": target,
+            "target_basis": basis if target is not None else None,
+            "half_life_years": _MR_HALF_LIFE_YEARS,
+            "path": path,
+        }
+
+    net_margins = guards.defined(trends.margin_series(series.net_income, series.revenue))
+    mean_reversion_block: dict[str, Any] = {
+        "net_margin": _reversion_block(
+            net_margins[-1] if net_margins else None, net_margins, "net_margin"
+        ),
+        "revenue_growth": _reversion_block(
+            rev_yoy_defined[-1] if rev_yoy_defined else None,
+            rev_yoy_defined,
+            "revenue_growth",
+        ),
+    }
+    if (
+        mean_reversion_block["net_margin"]["path"] is not None
+        or mean_reversion_block["revenue_growth"]["path"] is not None
+    ):
+        assumptions.append(
+            f"Mean reversion: exponential fade toward the target median with a "
+            f"{_MR_HALF_LIFE_YEARS:g}-year half-life (analyst assumption). Target "
+            "basis is named per series — industry median when supplied, else the "
+            "company's own history median."
+        )
+    else:
+        missing.append("mean_reversion (needs a current margin/growth value and a target median)")
+
+    # ---- E3 data lineage: every input with its source + as-of ----
+    lineage_entries: list[dict[str, Any]] = []
+    for key in SERIES_KEYS:
+        values = getattr(series, key)
+        with_data = [
+            (v, series.periods[i].period_end_date)
+            for i, v in enumerate(values)
+            if v is not None and i < len(series.periods)
+        ]
+        if with_data:
+            lineage_entries.append(
+                {
+                    "series": key,
+                    "source": series.source,
+                    "periods_with_data": len(with_data),
+                    "as_of": with_data[-1][1],
+                }
+            )
+    lineage_block: dict[str, Any] = {
+        "source": series.source,
+        "entries": lineage_entries,
+    }
 
     # Dedupe missing while preserving order.
     seen: set[str] = set()
@@ -347,7 +638,13 @@ def compute_quant_results(
             "implied_perpetual_growth": perpetual_g,
             "discount_rate_used": discount_rate,
             "sensitivity": sensitivity,
+            "wacc_buildup": wacc_buildup_block,
+            "dcf_fade": dcf_fade_block,
+            "monte_carlo": mc_block,
+            "discount_rate_source": discount_rate_source,
         },
+        "mean_reversion": mean_reversion_block,
+        "lineage": lineage_block,
         "allocation": {
             "incremental_roic_average": iroic.average,
             "operating_tax_rate_latest": tax_latest,
@@ -520,6 +817,127 @@ def render_quant_section(
         f"| Implied perpetual growth | {_fmt(v['implied_perpetual_growth'], pct=True)} | "
         "Gordon algebra: g = (EV×r − FCF) / (EV + FCF) |"
     )
+    lines.append("")
+
+    wb = v["wacc_buildup"]
+    lines.append("### WACC Build-Up (CAPM / Hamada)")
+    lines.append("")
+    if wb["wacc"] is not None:
+        lines.append(
+            "The discount rate is built, not assumed — every step is shown. "
+            f"Weights basis: **{wb['weights_basis']}**."
+        )
+        lines.append("")
+        lines.append("| Step | Value | Arithmetic |")
+        lines.append("|---|---|---|")
+        lines.append(
+            f"| Current D/E | {_fmt(wb['debt_equity_current'])} | market debt / market equity |"
+        )
+        lines.append(
+            f"| Unlevered beta | {_fmt(wb['unlevered_beta'])} | β / (1 + (1 − t) × D/E), "
+            f"t = {_fmt(wb['tax_rate'], pct=True)} |"
+        )
+        lines.append(
+            f"| Relevered beta | {_fmt(wb['relevered_beta'])} | βu × (1 + (1 − t) × D/E target) |"
+        )
+        lines.append(
+            f"| Cost of equity | {_fmt(wb['cost_of_equity'], pct=True)} | rf + β × ERP (CAPM) |"
+        )
+        lines.append(
+            f"| After-tax cost of debt | {_fmt(wb['after_tax_cost_of_debt'], pct=True)} | "
+            f"{_fmt(wb['pretax_cost_of_debt'], pct=True)} × (1 − t); pre-tax rate = latest "
+            "interest expense / total debt (observed) |"
+        )
+        lines.append(
+            f"| **WACC** | **{_fmt(wb['wacc'], pct=True)}** | "
+            f"{_fmt(wb['equity_weight'], pct=True)} × cost of equity + "
+            f"{_fmt(wb['debt_weight'], pct=True)} × after-tax cost of debt |"
+        )
+    else:
+        lines.append("WACC build-up unavailable — missing: " + ", ".join(wb["missing"]) + ".")
+    lines.append("")
+
+    df = v["dcf_fade"]
+    lines.append("### DCF — Growth Fade Schedule")
+    lines.append("")
+    if df["enterprise_value"] is not None:
+        lines.append(
+            f"Growth fades linearly from {_fmt(df['start_growth'], pct=True)} to the "
+            f"terminal {_fmt(df['terminal_growth'], pct=True)} over "
+            f"{len(df['growth_rates'])} years — no cliff. Discounted at "
+            f"{_fmt(df['discount_rate'], pct=True)} ({df['discount_rate_source']})."
+        )
+        lines.append("")
+        lines.append("| Year | Growth | FCF |")
+        lines.append("|---|---|---|")
+        for idx, (g, cf) in enumerate(zip(df["growth_rates"], df["cash_flows"]), start=1):
+            lines.append(f"| {idx} | {_fmt(g, pct=True)} | {_fmt(cf)} |")
+        lines.append(f"| PV of explicit FCF | | {_fmt(df['pv_explicit'])} {currency} |")
+        lines.append(f"| PV of terminal value | | {_fmt(df['pv_terminal'])} {currency} |")
+        lines.append(f"| **Enterprise value** | | **{_fmt(df['enterprise_value'])} {currency}** |")
+        if df["per_share"] is not None:
+            lines.append(
+                f"| Per share (EV − net debt) / shares | | {_fmt(df['per_share'])} {currency} |"
+            )
+    else:
+        lines.append("Fade DCF unavailable — see Missing inputs.")
+    lines.append("")
+
+    mc = v["monte_carlo"]
+    lines.append("### Monte Carlo DCF")
+    lines.append("")
+    if mc["p50"] is not None:
+        lines.append(
+            f"{mc['n_included']} of {mc['n_paths']} simulated paths produced a value "
+            f"({mc['n_excluded']} excluded: drawn discount rate ≤ terminal growth). "
+            "Growth and margin dispersions are observed historical standard deviations; "
+            "the discount-rate dispersion is a labelled assumption (see Assumptions)."
+        )
+        lines.append("")
+        lines.append("| Percentile | Enterprise value | Per share |")
+        lines.append("|---|---|---|")
+        lines.append(
+            f"| P10 | {_fmt(mc['p10'])} {currency} | {_fmt(mc['per_share_p10'])} {currency} |"
+        )
+        lines.append(
+            f"| P50 | {_fmt(mc['p50'])} {currency} | {_fmt(mc['per_share_p50'])} {currency} |"
+        )
+        lines.append(
+            f"| P90 | {_fmt(mc['p90'])} {currency} | {_fmt(mc['per_share_p90'])} {currency} |"
+        )
+        lines.append(f"| Mean (σ {_fmt(mc['stdev'])}) | {_fmt(mc['mean'])} {currency} | |")
+    else:
+        lines.append("Monte Carlo DCF unavailable — see Missing inputs.")
+    lines.append("")
+
+    mr = r["mean_reversion"]
+    lines.append("### Mean Reversion (Fade to Median)")
+    lines.append("")
+    for label, key in (("Net margin", "net_margin"), ("Revenue growth", "revenue_growth")):
+        blk = mr[key]
+        if blk["path"] is not None:
+            path_txt = " → ".join(_fmt(x, pct=True) for x in blk["path"])
+            lines.append(
+                f"- **{label}:** current {_fmt(blk['current'], pct=True)}, target "
+                f"{_fmt(blk['target'], pct=True)} ({blk['target_basis']}), "
+                f"half-life {blk['half_life_years']:g} yrs → {path_txt}"
+            )
+        else:
+            lines.append(f"- **{label}:** n/a")
+    lines.append("")
+
+    lin = r["lineage"]
+    lines.append("### Data Lineage")
+    lines.append("")
+    lines.append(
+        f"Source: **{lin['source'] or 'not stamped by the provider'}**. "
+        "As-of is the latest period-end date carrying data for each input."
+    )
+    lines.append("")
+    lines.append("| Input | Periods with data | As of |")
+    lines.append("|---|---|---|")
+    for e in lin["entries"]:
+        lines.append(f"| {e['series']} | {e['periods_with_data']} | {e['as_of'] or 'n/a'} |")
     lines.append("")
 
     lines.append("### Capital Allocation")
