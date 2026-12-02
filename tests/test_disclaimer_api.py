@@ -24,7 +24,8 @@ from research_analyst.server import app
 client = TestClient(app)
 
 def test_disclaimer_endpoint():
-    """Verify /api/disclaimer serves the version and the full disclaimer text with the informational-purposes wording."""
+    """Verify /api/disclaimer serves the version and the full disclaimer text with the
+    informational-purposes wording."""
     response = client.get("/api/disclaimer")
     assert response.status_code == 200
     data = response.json()

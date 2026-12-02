@@ -65,7 +65,9 @@ ORCHESTRATOR_DATASETS = {
 
 
 def test_every_entry_well_formed():
-    """Verify every source-registry entry is well formed: dataset, market, source, organization, an https base URL, access method, terms note, a known status, and key env vars namespaced under RA_."""
+    """Verify every source-registry entry is well formed: dataset, market, source, organization, an
+    https base URL, access method, terms note, a known status, and key env vars namespaced under
+    RA_."""
     for e in SOURCE_REGISTRY:
         assert e.dataset and e.market and e.source_name and e.organization
         assert e.base_url.startswith("https://"), e.source_name
@@ -81,7 +83,8 @@ def test_no_duplicate_entries():
 
 
 def test_yfinance_is_never_primary():
-    """Verify yfinance is registered explicitly but never primary: cascade step 4 (last resort) for prices and development backup for other datasets."""
+    """Verify yfinance is registered explicitly but never primary: cascade step 4 (last resort) for
+    prices and development backup for other datasets."""
     yf = [e for e in SOURCE_REGISTRY if e.source_name == "yfinance"]
     assert yf, "yfinance must be registered explicitly"
     for e in yf:
@@ -95,7 +98,8 @@ def test_yfinance_is_never_primary():
 
 
 def test_non_backup_entries_are_primary_sourced():
-    """Verify every entry that is neither a dev backup nor a declared cascade step is a primary source."""
+    """Verify every entry that is neither a dev backup nor a declared cascade step is a primary
+    source."""
     for e in SOURCE_REGISTRY:
         # Cascade steps are the sanctioned exception: declared
         # non-primary serving steps under a declared primary (the
@@ -107,7 +111,10 @@ def test_non_backup_entries_are_primary_sourced():
 def test_price_cascade_is_declared_in_order():
     # The owner's cascade (2026-10-15) is declared for price_data in
     # serving order: market-direct -> key services -> Stooq -> yfinance.
-    """Verify the price cascade is declared in serving order (Nasdaq, Tiingo, Alpha Vantage, Stooq, yfinance) with cascade roles, none marked primary; Stooq is step 3 for US price data and history; the exchange feed remains the declared US primary (out of scope) and TMX Canada's planned primary."""
+    """Verify the price cascade is declared in serving order (Nasdaq, Tiingo, Alpha Vantage, Stooq,
+    yfinance) with cascade roles, none marked primary; Stooq is step 3 for US price data and
+    history; the exchange feed remains the declared US primary (out of scope) and TMX Canada's
+    planned primary."""
     steps = [
         e
         for e in entries_for_dataset("price_data")
@@ -157,7 +164,8 @@ def test_price_cascade_is_declared_in_order():
 
 
 def test_orchestrator_datasets_all_declared():
-    """Verify every dataset the orchestrator uses is declared in the registry or named as an explicit gap."""
+    """Verify every dataset the orchestrator uses is declared in the registry or named as an
+    explicit gap."""
     gaps = {g.dataset for g in REGISTRY_GAPS}
     for dataset in ORCHESTRATOR_DATASETS:
         assert entries_for_dataset(dataset) or dataset in gaps, dataset
@@ -172,7 +180,9 @@ def test_gaps_are_explicit_and_reasoned():
 
 
 def test_wired_primaries_are_exactly_the_production_set():
-    """Verify the wired primary sources are exactly the production set: SEC EDGAR for US filings/statements/profile, FRED for US macro, Treasury Fiscal Data, Bank of Canada, ECB, Bundesbank, Eurostat, Bank of Japan, CVM, BCB, ABS, PSA, and StatCan."""
+    """Verify the wired primary sources are exactly the production set: SEC EDGAR for US
+    filings/statements/profile, FRED for US macro, Treasury Fiscal Data, Bank of Canada, ECB,
+    Bundesbank, Eurostat, Bank of Japan, CVM, BCB, ABS, PSA, and StatCan."""
     wired = {(e.dataset, e.market, e.source_name) for e in wired_primaries()}
     assert wired == {
         ("filings", "US", "SEC EDGAR"),
@@ -196,7 +206,8 @@ def test_wired_primaries_are_exactly_the_production_set():
 
 
 def test_fred_rights_note_gates_copyrighted_series():
-    """Verify the FRED entry's rights note gates copyrighted series from commercial display and names its API-key env var."""
+    """Verify the FRED entry's rights note gates copyrighted series from commercial display and
+    names its API-key env var."""
     fred = primary_entry("macro", "US")
     assert fred is not None and fred.source_name == "FRED"
     assert "copyrighted" in fred.rights_note
@@ -205,7 +216,8 @@ def test_fred_rights_note_gates_copyrighted_series():
 
 
 def test_paid_only_primaries_are_declared_out_of_scope():
-    """Verify paid-only primaries (US price data, US dividends) are declared out of scope rather than silently substituted."""
+    """Verify paid-only primaries (US price data, US dividends) are declared out of scope rather
+    than silently substituted."""
     price = primary_entry("price_data", "US")
     assert price is not None and price.status == "out_of_scope"
     dividends = primary_entry("dividends", "US")
@@ -213,7 +225,8 @@ def test_paid_only_primaries_are_declared_out_of_scope():
 
 
 def test_planned_first_sources_present():
-    """Verify the planned first-source set is exactly the declared five (ETF metadata, UK and JP filings, US energy, TMX Canada prices)."""
+    """Verify the planned first-source set is exactly the declared five (ETF metadata, UK and JP
+    filings, US energy, TMX Canada prices)."""
     planned = {(e.dataset, e.market) for e in SOURCE_REGISTRY if e.status == "planned"}
     assert planned == {
         ("etf_metadata", "US"),

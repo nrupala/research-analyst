@@ -41,14 +41,16 @@ from research_analyst.providers.sec_edgar import SECEdgarProvider
 
 class _FakeTicker:
     def __init__(self, income, balance, cashflow) -> None:
-        """Create a fake yfinance ticker carrying the given income, balance-sheet, and cash-flow frames."""
+        """Create a fake yfinance ticker carrying the given income, balance-sheet, and cash-flow
+        frames."""
         self.financials = income
         self.balance_sheet = balance
         self.cashflow = cashflow
 
 
 def _yf_frames(alt_labels: bool = False):
-    """Build yfinance-shaped income, balance-sheet, and cash-flow frames for two fiscal years, in either the standard or the alias row-label dialect."""
+    """Build yfinance-shaped income, balance-sheet, and cash-flow frames for two fiscal years, in
+    either the standard or the alias row-label dialect."""
     cols = [pd.Timestamp("2024-12-31"), pd.Timestamp("2023-12-31")]
     if alt_labels:
         income_rows = [
@@ -108,7 +110,8 @@ def _yf_frames(alt_labels: bool = False):
 
 
 def _assert_quant_fields(stmt) -> None:
-    """Assert a built statement carries every quant field with the fixture's values (EBIT, interest, tax, SG&A, D&A, balance-sheet items, basic and diluted shares)."""
+    """Assert a built statement carries every quant field with the fixture's values (EBIT, interest,
+    tax, SG&A, D&A, balance-sheet items, basic and diluted shares)."""
     assert stmt.period == "FY2024"
     assert stmt.ebit == 25000
     assert stmt.interest_expense == 3000
@@ -142,7 +145,8 @@ def _run(coro):
 
 
 def test_yfinance_builder_maps_quant_fields(monkeypatch):
-    """Verify the yfinance statement builder maps every quant field the quant engine consumes onto the built statements."""
+    """Verify the yfinance statement builder maps every quant field the quant engine consumes onto
+    the built statements."""
     income, balance, cashflow = _yf_frames(alt_labels=False)
     provider = _provider_with_fake_yf(monkeypatch, income, balance, cashflow)
     with TemporaryDirectory() as tmp:
@@ -237,7 +241,8 @@ def _sec_companyfacts() -> dict:
 
 
 async def _sec_financials():
-    """Fetch AAPL financials from an SEC provider whose CIK resolution and companyfacts GET are mocked to the recorded fixture."""
+    """Fetch AAPL financials from an SEC provider whose CIK resolution and companyfacts GET are
+    mocked to the recorded fixture."""
     provider = SECEdgarProvider()
     provider._resolve_cik = AsyncMock(return_value="320193")
     provider._get = AsyncMock(return_value=_sec_companyfacts())
@@ -245,7 +250,8 @@ async def _sec_financials():
 
 
 def test_sec_builder_maps_quant_fields():
-    """Verify the SEC companyfacts builder maps every quant field (EBIT, interest, tax, SG&A, D&A, balance-sheet items, shares) onto the statement."""
+    """Verify the SEC companyfacts builder maps every quant field (EBIT, interest, tax, SG&A, D&A,
+    balance-sheet items, shares) onto the statement."""
     stmts, provider = _run(_sec_financials())
     assert len(stmts) == 2
     s = stmts[0]
@@ -272,7 +278,8 @@ def test_sec_builder_fetches_companyfacts_once_for_all_concepts():
 
 
 def test_sec_builder_ebit_falls_back_to_operating_income():
-    """Verify the SEC builder falls back to operating income when the EBIT concept is absent from companyfacts."""
+    """Verify the SEC builder falls back to operating income when the EBIT concept is absent from
+    companyfacts."""
     facts = _sec_companyfacts()
     del facts["facts"]["us-gaap"]["EarningsBeforeInterestAndTaxesItem"]
 

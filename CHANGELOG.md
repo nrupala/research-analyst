@@ -10,6 +10,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); this project use
 Releases are cut by tagging the repo (see `docs/VERSIONING.md`); GitHub auto-generates the per-release notes from merged PRs.
 
 ## [Unreleased]
+### Fixed
+- **Repo-wide CI lint failure repaired (2026-12-01).** The Nov 18 doc-comment pass left 673 docstring lines over the professed 100-column limit (E501) across 105 files; because CI installed ruff unpinned, current ruff flagged them and the Lint step failed on `main` and on every open PR. The flagged docstrings are now wrapped to the limit with their wording preserved exactly (verified word-for-word and AST-identical outside docstrings), and CI pins `ruff==0.17.6` so the lint toolchain cannot silently drift again. No behaviour changes. Version 0.4.4 (0.4.2 and 0.4.3 are taken by PRs #147 and #149).
+
 ### Added
 - **Transaction pages to the fleet standard (owner's rule, 2026-10-21).** New `/pricing.html` (the five adopted plans with Stripe-hosted checkout buttons, "Buying, in plain terms" naming the seller of record, refund and cancel terms as the entitlement code implements them) and `/terms.html` (the Product Terms rendered as a page). The seller strip — "Sold by 2351485 ALBERTA INC. (AIMLDS) · Payments by Stripe · Pricing · Terms · Privacy · Releases · Contact" — now rides in the footer of every page (app, help, privacy, pricing, terms). The Stripe success return is finally consumed: buyers landing on `/?checkout=success&session_id=…` get a thank-you panel that claims the purchase and reveals the API key exactly once (with plain retry wording while the webhook grant is still landing, and the already-claimed path). Cancel semantics verified in the handler before the copy was written: plan changes apply in place, revocation happens only on `customer.subscription.deleted`, so cancelling keeps paid access to the period end.
 

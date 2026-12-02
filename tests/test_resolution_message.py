@@ -55,7 +55,8 @@ class _FakeSEC:
 
 
 def test_unresolvable_international_ticker_message(monkeypatch):
-    """Verify an unresolvable international ticker produces the exchange-suffix guidance message, not the US-only 1-5-uppercase wording leaked from the SEC validator."""
+    """Verify an unresolvable international ticker produces the exchange-suffix guidance message,
+    not the US-only 1-5-uppercase wording leaked from the SEC validator."""
     orch = ResearchOrchestrator()
 
     async def _no_listing(ticker):

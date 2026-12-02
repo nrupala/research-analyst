@@ -65,7 +65,8 @@ class TestResearchRequest:
     """Test ResearchRequest validation and defaults."""
 
     def test_basic_creation(self) -> None:
-        """Verify a research request defaults to the comprehensive report type and no comparison tickers."""
+        """Verify a research request defaults to the comprehensive report type and no comparison
+        tickers."""
         req = ResearchRequest(ticker="AAPL")
         assert req.ticker == "AAPL"
         assert req.report_types == [ReportType.COMPREHENSIVE]
@@ -230,7 +231,8 @@ class TestPriceSeries:
     """Test PriceSeries with empty and populated data."""
 
     def test_empty(self) -> None:
-        """Verify an empty price series has no bars and a missing (None) current price — missing never reads as 0.0."""
+        """Verify an empty price series has no bars and a missing (None) current price — missing
+        never reads as 0.0."""
         ps = PriceSeries(
             ticker="TEST",
             data=[],
@@ -265,7 +267,8 @@ class TestValuationRange:
     """Test ValuationRange and ASCII chart generation."""
 
     def test_ascii_chart(self) -> None:
-        """Verify the valuation ASCII chart lists every scenario label with its implied price range."""
+        """Verify the valuation ASCII chart lists every scenario label with its implied price range.
+        """
         vr = ValuationRange(
             ticker="TEST",
             current_price=200.0,
@@ -305,7 +308,8 @@ class TestStructuredRisk:
     """Test StructuredRisk model."""
 
     def test_creation(self) -> None:
-        """Verify a structured risk stores its fields and defaults mitigants and second-order effects to empty lists."""
+        """Verify a structured risk stores its fields and defaults mitigants and second-order
+        effects to empty lists."""
         risk = StructuredRisk(
             title="Test Risk",
             description="A test risk for validation.",
@@ -329,7 +333,8 @@ class TestReportOutput:
     """Test ReportOutput Markdown rendering."""
 
     def test_to_markdown(self) -> None:
-        """Verify a report renders to markdown containing the ticker, the step heading, the section title, and the disclaimer."""
+        """Verify a report renders to markdown containing the ticker, the step heading, the section
+        title, and the disclaimer."""
         report = ReportOutput(
             report_type=ReportType.COMPREHENSIVE,
             ticker="AAPL",
@@ -350,7 +355,8 @@ class TestReportOutput:
         assert "Disclaimer" in md
 
     def test_disclaimer_always_present(self) -> None:
-        """Verify every rendered report carries the informational-purposes disclaimer, even with no sections."""
+        """Verify every rendered report carries the informational-purposes disclaimer, even with no
+        sections."""
         report = ReportOutput(
             report_type=ReportType.TACTICAL,
             ticker="TEST",
@@ -370,7 +376,8 @@ class TestTechnicalIndicators:
     """Test TechnicalIndicators defaults and edge cases."""
 
     def test_defaults(self) -> None:
-        """Verify technical indicators default every indicator to missing (None) and the level/pattern lists to empty."""
+        """Verify technical indicators default every indicator to missing (None) and the
+        level/pattern lists to empty."""
         ti = TechnicalIndicators(ticker="TEST", as_of_date=date.today())
         assert ti.rsi_14 is None
         assert ti.macd is None
@@ -397,7 +404,8 @@ class TestAssumption:
         assert a.confidence == "Medium"
 
     def test_data_gap_assumption(self) -> None:
-        """Verify a data-gap assumption can record that its value is an assumption used because data was unavailable."""
+        """Verify a data-gap assumption can record that its value is an assumption used because data
+        was unavailable."""
         a = Assumption(
             label="WACC",
             value="9.0%",

@@ -49,7 +49,8 @@ from research_analyst.reports.renderer import ReportRenderer
     ],
 )
 def test_thesis_tilt_thresholds(favor, disfavor, expected):
-    """Verify the thesis-tilt classification across the parametrized favor/disfavor threshold cases."""
+    """Verify the thesis-tilt classification across the parametrized favor/disfavor threshold cases.
+    """
     assert ReportRenderer._thesis_tilt(favor, disfavor) == expected
 
 
@@ -59,7 +60,8 @@ def test_thesis_tilt_thresholds(favor, disfavor, expected):
 
 
 def test_group_catalysts_splits_near_term_and_structural():
-    """Verify catalysts split into near-term (earnings) and structural (macro, competitive) groups."""
+    """Verify catalysts split into near-term (earnings) and structural (macro, competitive) groups.
+    """
     catalysts = [
         "Upcoming earnings report and guidance update.",
         "Macro regime shift (rate cuts, fiscal stimulus).",
@@ -84,7 +86,8 @@ def test_group_catalysts_empty():
 
 
 def test_d2_catalyst_watchlist_structure():
-    """Verify the D2 catalyst watchlist source names the ticker and both catalyst groups with their entries."""
+    """Verify the D2 catalyst watchlist source names the ticker and both catalyst groups with their
+    entries."""
     src = diagrams.d2_catalyst_watchlist(
         "META", ["Earnings report"], ["Macro shift", "M&A"]
     )
@@ -113,7 +116,8 @@ def test_d2_catalyst_watchlist_empty_groups():
 
 
 def test_svg_thesis_balance_returns_visual():
-    """Verify the thesis-balance SVG visual carries the ticker, tilt, and favor/disfavor counts in its interactive payload."""
+    """Verify the thesis-balance SVG visual carries the ticker, tilt, and favor/disfavor counts in
+    its interactive payload."""
     visual = svg_charts.svg_thesis_balance("META", 5, 2, "positive")
     assert visual.visual_type == "svg"
     assert "<svg" in visual.content
@@ -135,7 +139,8 @@ def test_svg_thesis_balance_zero_counts():
 
 
 def test_svg_unit_economics_returns_visual():
-    """Verify the unit-economics SVG lists the present margins in its interactive payload and skips missing ones."""
+    """Verify the unit-economics SVG lists the present margins in its interactive payload and skips
+    missing ones."""
     visual = svg_charts.svg_unit_economics(
         "META",
         {

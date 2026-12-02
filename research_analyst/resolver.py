@@ -50,13 +50,15 @@ _INDIA_ALIASES = {
 
 
 def _tokens(text: str) -> list[str]:
-    """Tokenize text for name matching: lowercase, replace non-alphanumeric characters with spaces, and split."""
+    """Tokenize text for name matching: lowercase, replace non-alphanumeric characters with spaces,
+    and split."""
     cleaned = "".join(c.lower() if (c.isalnum() or c.isspace()) else " " for c in (text or ""))
     return cleaned.split()
 
 
 def _name_has_all(name: str, query: str) -> bool:
-    """Return True when every token of the query appears among the company name's tokens (and the query has at least one token)."""
+    """Return True when every token of the query appears among the company name's tokens (and the
+    query has at least one token)."""
     name_tokens = set(_tokens(name))
     q_tokens = _tokens(query)
     return bool(q_tokens) and all(t in name_tokens for t in q_tokens)

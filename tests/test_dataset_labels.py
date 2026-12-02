@@ -49,7 +49,8 @@ def test_every_dataset_declaration_resolves_a_source_link():
 
 
 def test_price_declaration_resolves_a_source_link():
-    """Verify a yfinance price declaration resolves to the Yahoo Finance price-data record with its quote link."""
+    """Verify a yfinance price declaration resolves to the Yahoo Finance price-data record with its
+    quote link."""
     records = _source_records("AAPL", [_price_declaration("yfinance")])
     assert records[0].name == "Yahoo Finance (price data)"
     assert records[0].url == "https://finance.yahoo.com/quote/AAPL"
@@ -58,6 +59,7 @@ def test_price_declaration_resolves_a_source_link():
 def test_legacy_library_label_still_resolves():
     # Pre-rename declarations (cached reports) keep their link via
     # the legacy template marker.
-    """Verify pre-rename declarations naming the library still resolve their source link via the legacy template marker (cached reports keep working)."""
+    """Verify pre-rename declarations naming the library still resolve their source link via the
+    legacy template marker (cached reports keep working)."""
     records = _source_records("AAPL", ["yfinance (company profile)"])
     assert records[0].url == "https://finance.yahoo.com/quote/AAPL"

@@ -161,7 +161,8 @@ class BankOfJapanProvider:
     """Async facade over the BoJ Time-Series API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
-        """Create a Bank of Japan provider rooted at the given base URL or the configured BoJ endpoint."""
+        """Create a Bank of Japan provider rooted at the given base URL or the configured BoJ
+        endpoint."""
         self._base_url = (base_url or settings.market.boj_base_url).rstrip("/")
 
     async def get_latest_rates(self) -> BojRates | None:

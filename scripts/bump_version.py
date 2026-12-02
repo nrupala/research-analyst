@@ -163,7 +163,8 @@ def update_changelog(old_version: str, new_version: str) -> None:
 
 
 def main() -> None:
-    """Run a major, minor, or patch version bump: update the package version, pyproject, UI manifest, file headers, and changelog, then print the release commands to run."""
+    """Run a major, minor, or patch version bump: update the package version, pyproject, UI
+    manifest, file headers, and changelog, then print the release commands to run."""
     if len(sys.argv) != 2 or sys.argv[1] not in ("major", "minor", "patch"):
         print("Usage: python scripts/bump_version.py [major|minor|patch]")
         sys.exit(1)

@@ -110,7 +110,8 @@ ABS_TOL = 1e-12
 
 @pytest.fixture(scope="module")
 def fixtures():
-    """Load the shared parity fixture cases (the same JSON the TypeScript engine is tested against) from the fixture file."""
+    """Load the shared parity fixture cases (the same JSON the TypeScript engine is tested against)
+    from the fixture file."""
     with open(FIXTURE_PATH, encoding="utf-8") as fh:
         return json.load(fh)["cases"]
 
@@ -291,7 +292,8 @@ SERIES_DATA = {
 
 
 def build_series(name: str, ebit_override=None) -> StatementSeries:
-    """Build a named fixture StatementSeries from the embedded series data, optionally overriding the EBIT row, and validate it before returning."""
+    """Build a named fixture StatementSeries from the embedded series data, optionally overriding
+    the EBIT row, and validate it before returning."""
     data = SERIES_DATA[name]
     kwargs = {}
     for key in SERIES_KEYS:
@@ -314,7 +316,8 @@ def build_series(name: str, ebit_override=None) -> StatementSeries:
 
 @pytest.fixture(scope="module")
 def series():
-    """Build the four named fixture series: synthetic, realA, realB, and realB with a replaced EBIT row."""
+    """Build the four named fixture series: synthetic, realA, realB, and realB with a replaced EBIT
+    row."""
     return {
         "synthetic": build_series("synthetic"),
         "realA": build_series("realA"),
@@ -324,7 +327,8 @@ def series():
 
 
 def lin_model(inp):
-    """A trivial linear model (a*10 + b, None when either input is missing) used to exercise the generic input solver."""
+    """A trivial linear model (a*10 + b, None when either input is missing) used to exercise the
+    generic input solver."""
     a, b = inp["a"], inp["b"]
     return None if a is None or b is None else a * 10 + b
 
@@ -334,7 +338,8 @@ def lin_model(inp):
 # --------------------------------------------------------------------------
 
 def replay(case_id, s):
-    """Replay one named parity case against the Python quant engine, dispatching on the case id to the matching guard, trend, forensic, valuation, or allocation function."""
+    """Replay one named parity case against the Python quant engine, dispatching on the case id to
+    the matching guard, trend, forensic, valuation, or allocation function."""
     if case_id == "guards_defined":
         return defined([1, None, 2, 3])
     if case_id == "guards_defined_empty":
@@ -577,7 +582,8 @@ CASE_IDS = [
 
 @pytest.mark.parametrize("case_id", CASE_IDS)
 def test_parity(case_id, fixtures, series):
-    """Verify the Python engine reproduces the shared fixture's expected output for this case (and that case ids and fixture keys have not drifted apart)."""
+    """Verify the Python engine reproduces the shared fixture's expected output for this case (and
+    that case ids and fixture keys have not drifted apart)."""
     assert set(CASE_IDS) == set(fixtures.keys()), "fixture/case drift"
     actual = normalize(replay(case_id, series))
     assert_close(actual, fixtures[case_id], path=case_id)
@@ -595,7 +601,8 @@ class TestNullSemantics:
 
     def test_cagr_negative_last_is_null(self):
         # fractional power of a negative ratio is undefined on the reals
-        """Verify CAGR is null when the ending value is negative (a fractional power of a negative ratio is undefined)."""
+        """Verify CAGR is null when the ending value is negative (a fractional power of a negative
+        ratio is undefined)."""
         assert cagr(100, -50, 4) is None
 
     def test_cagr_non_positive_periods(self):
@@ -604,7 +611,8 @@ class TestNullSemantics:
         assert cagr(100, 200, -3) is None
 
     def test_yoy_growth_first_element_always_null(self):
-        """Verify year-over-year growth's first element is always null (there is no prior period)."""
+        """Verify year-over-year growth's first element is always null (there is no prior period).
+        """
         assert yoy_growth([100, 150])[0] is None
 
     def test_div_zero_divisor(self):
@@ -618,7 +626,8 @@ class TestNullSemantics:
         assert mean([None, None]) is None
 
     def test_altman_z_lists_missing_inputs(self, series):
-        """Verify Altman Z reports a null score with ebit named as missing when EBIT is absent, and periodIndex when the index is out of range."""
+        """Verify Altman Z reports a null score with ebit named as missing when EBIT is absent, and
+        periodIndex when the index is out of range."""
         r = altman_z(series["realBNoEbit"], 5)
         assert r.z is None and r.zone is None
         assert "ebit" in r.missing
@@ -627,7 +636,8 @@ class TestNullSemantics:
 
     def test_beneish_m_flag_is_probabilistic_screen(self, fixtures):
         # flag boundary: M > -1.78, exactly as the JSDoc states
-        """Verify every Beneish fixture's flag equals M > -1.78 (a probabilistic screen, not a verdict), and that null-M cases carry missing inputs."""
+        """Verify every Beneish fixture's flag equals M > -1.78 (a probabilistic screen, not a
+        verdict), and that null-M cases carry missing inputs."""
         for case in fixtures["forensics_beneishM"]:
             if case["m"] is not None:
                 assert case["flag"] == (case["m"] > -1.78)
@@ -636,7 +646,8 @@ class TestNullSemantics:
                 assert case["missing"]
 
     def test_beneish_m_needs_prior_period(self, series):
-        """Verify Beneish M at the first period is null with priorPeriod named as the missing input."""
+        """Verify Beneish M at the first period is null with priorPeriod named as the missing input.
+        """
         r = beneish_m(series["realA"], 0)
         assert r.m is None and r.missing == ["priorPeriod"]
 
@@ -645,7 +656,8 @@ class TestNullSemantics:
         assert working_capital_days(series["realA"], 99) is None
 
     def test_dcf_divergent_terminal_is_null(self):
-        """Verify DCF is null when the discount rate does not exceed terminal growth (the terminal value diverges)."""
+        """Verify DCF is null when the discount rate does not exceed terminal growth (the terminal
+        value diverges)."""
         assert dcf(100, [0.1], 0.03, 0.03) is None  # r <= g
         assert dcf(100, [0.1], 0.05, 0.08) is None  # r < g
 
@@ -655,17 +667,20 @@ class TestNullSemantics:
         assert reverse_dcf(-5, 100, 0.1, 0.03, 5) is None
 
     def test_margin_of_safety_non_positive_anchor(self):
-        """Verify margin of safety is null for a non-positive anchor value, and negative (not missing) when price exceeds the anchor."""
+        """Verify margin of safety is null for a non-positive anchor value, and negative (not
+        missing) when price exceeds the anchor."""
         assert margin_of_safety(0, 80) is None
         assert margin_of_safety(-10, 80) is None
         assert margin_of_safety(100, 120) < 0  # overpriced, not missing
 
     def test_solve_for_input_unbracketed_is_null(self):
-        """Verify the input solver returns null when the target is not bracketed by the search range."""
+        """Verify the input solver returns null when the target is not bracketed by the search
+        range."""
         assert solve_for_input(lambda x: 2 * x + 1, 100, 0, 10) is None
 
     def test_expected_value_error_messages(self, fixtures):
-        """Verify the expected-value fixtures' error messages name the actual problem: no scenarios, probabilities not summing, missing value, negative probability."""
+        """Verify the expected-value fixtures' error messages name the actual problem: no scenarios,
+        probabilities not summing, missing value, negative probability."""
         errors = fixtures["expected_expectedValue_errors"]
         assert "at least one scenario" in errors[0]["error"]
         assert "probabilities sum to" in errors[1]["error"]
@@ -695,7 +710,8 @@ def _a1_series(**overrides):
 class TestOperatingTaxRate:
     def test_happy_path(self):
         # pretax = 1000 − 100 = 900; t = 180/900 = 0.2
-        """Verify the operating tax rate: tax over pretax income (EBIT minus interest) equals 0.2 for the fixture numbers."""
+        """Verify the operating tax rate: tax over pretax income (EBIT minus interest) equals 0.2
+        for the fixture numbers."""
         assert operating_tax_rate(1000, 100, 180) == pytest.approx(0.2)
 
     def test_rate_above_one_is_null_not_clamped(self):
@@ -725,7 +741,8 @@ class TestOperatingTaxRate:
 
 class TestIncrementalRoicA1:
     def _base(self):
-        """Build the two-period allocation fixture series (EBIT 1000/1200, interest 100/120, tax 180/216, equity, debt, cash) used by the incremental-ROIC tests."""
+        """Build the two-period allocation fixture series (EBIT 1000/1200, interest 100/120, tax
+        180/216, equity, debt, cash) used by the incremental-ROIC tests."""
         return _a1_series(
             ebit=[1000, 1200],
             interest_expense=[100, 120],
@@ -739,7 +756,8 @@ class TestIncrementalRoicA1:
         # t0: NOPAT = 1000×0.8 = 800, IC = 5000+2000−500 = 6500
         # t1: NOPAT = 1200×0.8 = 960, IC = 5500+2100−600 = 7000
         # interval: (960−800)/(7000−6500) = 0.32
-        """Verify incremental ROIC matches the hand computation: NOPAT growth over invested-capital growth gives 0.32 for the fixture pair."""
+        """Verify incremental ROIC matches the hand computation: NOPAT growth over invested-capital
+        growth gives 0.32 for the fixture pair."""
         r = incremental_roic(self._base())
         assert len(r.by_period) == 1
         assert r.by_period[0].period == "FY2024"
@@ -748,7 +766,8 @@ class TestIncrementalRoicA1:
 
     def test_null_tax_rate_nulls_interval(self):
         # tax 2000/1080 > 1 → t null at t1 → interval null, average null
-        """Verify an out-of-range tax rate at one period nulls that incremental-ROIC interval and the average."""
+        """Verify an out-of-range tax rate at one period nulls that incremental-ROIC interval and
+        the average."""
         s = self._base()
         s.tax_expense = [180, 2000]
         r = incremental_roic(s)
@@ -757,7 +776,8 @@ class TestIncrementalRoicA1:
 
     def test_shrinking_capital_base_is_null(self):
         # ΔIC ≤ 0 is economically meaningless — must not reward divestment
-        """Verify incremental ROIC is null when invested capital shrinks (a shrinking base must not read as performance)."""
+        """Verify incremental ROIC is null when invested capital shrinks (a shrinking base must not
+        read as performance)."""
         s = self._base()
         s.total_equity = [5000, 4000]
         s.total_debt = [2000, 1500]
@@ -768,7 +788,8 @@ class TestIncrementalRoicA1:
     def test_uses_operating_tax_not_ebit_minus_ni(self):
         # Old (wrong) formula t=(ebit−ni)/ebit would need net_income;
         # net_income is None here — the corrected formula must not care.
-        """Verify incremental ROIC uses the operating tax rate formula and does not need net income at all."""
+        """Verify incremental ROIC uses the operating tax rate formula and does not need net income
+        at all."""
         s = self._base()
         assert s.net_income == [None, None]
         r = incremental_roic(s)
@@ -781,7 +802,8 @@ class TestIncrementalRoicA1:
 
 class TestImpliedGrowthLabels:
     def test_reverse_dcf_field_is_labeled_explicit_stage(self):
-        """Verify the reverse-DCF result labels its growth field as the explicit-stage growth (and carries no ambiguous implied_growth field)."""
+        """Verify the reverse-DCF result labels its growth field as the explicit-stage growth (and
+        carries no ambiguous implied_growth field)."""
         r = reverse_dcf(1500, 100, 0.1, 0.03, 5)
         assert r is not None
         assert hasattr(r, "implied_explicit_stage_growth")
@@ -790,7 +812,8 @@ class TestImpliedGrowthLabels:
 
     def test_implied_perpetual_growth_matches_gordon_algebra(self, fixtures):
         # TS lenses/damodaran.impliedGrowth fixture: g = (EV·r − FCF)/(EV + FCF)
-        """Verify implied perpetual growth matches the TypeScript fixture values produced by the same Gordon algebra."""
+        """Verify implied perpetual growth matches the TypeScript fixture values produced by the
+        same Gordon algebra."""
         expected = fixtures["valuation_impliedPerpetualGrowth"]
         actual = [
             implied_perpetual_growth(1000, 100, 0.1),
@@ -800,7 +823,8 @@ class TestImpliedGrowthLabels:
         assert_close(actual, expected, path="implied_perpetual_growth")
 
     def test_implied_perpetual_growth_hand_computed(self):
-        """Verify implied perpetual growth against hand-computed Gordon algebra, including the zero-rate and non-positive EV+FCF nulls."""
+        """Verify implied perpetual growth against hand-computed Gordon algebra, including the
+        zero-rate and non-positive EV+FCF nulls."""
         assert implied_perpetual_growth(1000, 100, 0.1) == pytest.approx(0.0)
         assert implied_perpetual_growth(1200, 100, 0.1) == pytest.approx(20 / 1300)
         assert implied_perpetual_growth(1000, 100, 0) is None
@@ -808,7 +832,8 @@ class TestImpliedGrowthLabels:
 
     def test_two_inversions_answer_different_questions(self):
         # reverse_dcf: constant explicit-stage growth over N years + Gordon terminal
-        """Verify reverse DCF (explicit-stage growth) and implied perpetual growth (one-period Gordon) give different answers to their different questions."""
+        """Verify reverse DCF (explicit-stage growth) and implied perpetual growth (one-period
+        Gordon) give different answers to their different questions."""
         rd = reverse_dcf(1500, 100, 0.1, 0.03, 5)
         # implied_perpetual_growth: one-period Gordon algebra
         ip = implied_perpetual_growth(1500, 100, 0.1)
@@ -827,7 +852,8 @@ class TestSeriesValidation:
         assert_valid_series(series["realA"])
 
     def test_length_mismatch_raises(self, series):
-        """Verify a series whose field lengths disagree raises ValueError naming the field (a programmer error, not a data gap)."""
+        """Verify a series whose field lengths disagree raises ValueError naming the field (a
+        programmer error, not a data gap)."""
         s = series["synthetic"]
         s.revenue = [1, 2]  # programmer error, not a data gap
         with pytest.raises(ValueError, match="revenue"):

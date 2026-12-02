@@ -93,13 +93,15 @@ class _StubOrchestrator:
         self.requests = []
 
     async def run(self, request):
-        """Stub orchestrator run: record the request and return the canned response for its ticker."""
+        """Stub orchestrator run: record the request and return the canned response for its ticker.
+        """
         self.requests.append(request)
         return _response(request.ticker)
 
 
 def _client(store=None, scenarios=None, metering=None, orchestrator=None):
-    """Build a test client wired with the given key store, scenario store, metering, and orchestrator (stub by default) and a permissive rate limiter."""
+    """Build a test client wired with the given key store, scenario store, metering, and
+    orchestrator (stub by default) and a permissive rate limiter."""
     app = create_app(
         orchestrator=orchestrator or _StubOrchestrator(),
         rate_limiter=_IPRateLimiter(rate=1000, burst=1000),
@@ -122,7 +124,8 @@ def _key(store: KeyStore) -> tuple[str, str]:
 
 
 def test_store_crud_and_token_lookup(tmp_path):
-    """Verify the scenario store's CRUD: create, per-key listing, share-token lookup, foreign delete refused, owner delete removes the token."""
+    """Verify the scenario store's CRUD: create, per-key listing, share-token lookup, foreign delete
+    refused, owner delete removes the token."""
     store = ScenarioStore(path=tmp_path / "scenarios.json")
     s = store.create(key_id="k1", name="Base", ticker="AAPL", report_type=None,
                      timeframe="1Y", custom_assumptions={"g": 1})
@@ -137,7 +140,8 @@ def test_store_crud_and_token_lookup(tmp_path):
 
 
 def test_store_persistence_round_trip(tmp_path):
-    """Verify scenarios persist to disk and a fresh store over the same file finds the share token."""
+    """Verify scenarios persist to disk and a fresh store over the same file finds the share token.
+    """
     path = tmp_path / "scenarios.json"
     store = ScenarioStore(path=path)
     s = store.create(key_id="k1", name="Base", ticker="AAPL", report_type=None,
@@ -171,7 +175,8 @@ def test_dormant_without_key_store():
 
 
 def test_key_required_and_validated():
-    """Verify scenario creation requires a valid key (401 without or with a bogus one) and validates the body (empty name and over-long ticker get 400)."""
+    """Verify scenario creation requires a valid key (401 without or with a bogus one) and validates
+    the body (empty name and over-long ticker get 400)."""
     store = KeyStore()
     _, raw = _key(store)
     client = _client(store=store, scenarios=ScenarioStore())
@@ -188,7 +193,9 @@ def test_key_required_and_validated():
 
 
 def test_create_list_share_delete_flow():
-    """Verify the full scenario flow: create returns 201 with a share path, listing is per-key isolated, the share link replays the saved assumptions without a key and meters to the owner, formats ride the link, and only the owner can delete (which kills the link)."""
+    """Verify the full scenario flow: create returns 201 with a share path, listing is per-key
+    isolated, the share link replays the saved assumptions without a key and meters to the owner,
+    formats ride the link, and only the owner can delete (which kills the link)."""
     store = KeyStore()
     owner_id, raw = _key(store)
     _, other_raw = _key(store)

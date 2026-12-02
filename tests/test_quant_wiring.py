@@ -43,7 +43,8 @@ from research_analyst.reports.quant_section import (
 
 
 def _stmt(year: int, **kw) -> FinancialStatement:
-    """Build a financial-statement fixture for a fiscal year with baseline values, overridable per test."""
+    """Build a financial-statement fixture for a fiscal year with baseline values, overridable per
+    test."""
     base = dict(
         period=f"FY{year}",
         period_end_date=date(year, 12, 31),
@@ -66,7 +67,8 @@ def _stmt(year: int, **kw) -> FinancialStatement:
 
 
 def test_adapter_orders_oldest_to_newest():
-    """Verify the adapter sorts scrambled statements oldest to newest and aligns every series to that period order."""
+    """Verify the adapter sorts scrambled statements oldest to newest and aligns every series to
+    that period order."""
     stmts = [_stmt(2024), _stmt(2022), _stmt(2023)]  # scrambled input
     s = from_financial_statements(stmts, "TST")
     assert [p.period for p in s.periods] == ["FY2022", "FY2023", "FY2024"]
@@ -75,7 +77,8 @@ def test_adapter_orders_oldest_to_newest():
 
 
 def test_adapter_normalizes_outflow_signs_to_positive_magnitudes():
-    """Verify the adapter flips negative outflow series (capex, dividends, buybacks) to positive magnitudes while a missing buyback stays missing."""
+    """Verify the adapter flips negative outflow series (capex, dividends, buybacks) to positive
+    magnitudes while a missing buyback stays missing."""
     stmts = [
         _stmt(
             2023, capex=Decimal("-80"), dividends_paid=Decimal("-20"), share_buybacks=Decimal("-10")
@@ -98,7 +101,8 @@ def test_adapter_maps_decimal_to_float_and_missing_to_none():
 
 
 def test_adapter_maps_interest_tax_and_balance_sheet_fields():
-    """Verify the adapter maps interest, tax, SG&A, and D&A (sign-normalized) plus retained earnings, PP&E, and receivables."""
+    """Verify the adapter maps interest, tax, SG&A, and D&A (sign-normalized) plus retained
+    earnings, PP&E, and receivables."""
     stmts = [
         _stmt(
             2024,
@@ -126,7 +130,8 @@ def test_adapter_maps_interest_tax_and_balance_sheet_fields():
 
 def test_missing_series_inputs_lists_only_entirely_absent_engine_inputs():
     # Sparse statements carry only the trend line items the fixture provides.
-    """Verify the missing-input list names only series absent across all periods (interest, tax, balance-sheet items, and the server-only price), not series the fixture provides."""
+    """Verify the missing-input list names only series absent across all periods (interest, tax,
+    balance-sheet items, and the server-only price), not series the fixture provides."""
     s = from_financial_statements([_stmt(2023), _stmt(2024)], "TST")
     gaps = missing_series_inputs(s)
     assert "interest_expense" in gaps
@@ -139,7 +144,8 @@ def test_missing_series_inputs_lists_only_entirely_absent_engine_inputs():
 
 
 def test_missing_series_inputs_empty_when_every_key_wired():
-    """Verify no missing inputs are reported when every engine input is wired, including the server-supplied latest price."""
+    """Verify no missing inputs are reported when every engine input is wired, including the
+    server-supplied latest price."""
     stmts = [
         _stmt(
             2024,
@@ -161,7 +167,8 @@ def test_missing_series_inputs_empty_when_every_key_wired():
 
 
 def test_adapter_prefers_diluted_shares():
-    """Verify the adapter prefers diluted shares outstanding over the basic count when both are present."""
+    """Verify the adapter prefers diluted shares outstanding over the basic count when both are
+    present."""
     stmts = [_stmt(2024, shares_outstanding=500, shares_diluted=520)]
     s = from_financial_statements(stmts, "TST")
     assert s.shares_outstanding == [520.0]
@@ -181,7 +188,8 @@ def test_section_returns_none_without_periods():
 def test_section_renders_with_missing_input_disclosure_on_sparse_data():
     # Sparse: revenue/net income only — forensics/valuation/allocation
     # inputs are absent.
-    """Verify the quant section renders on sparse data with step number 0, a missing-input disclosure naming the gaps, screens-not-verdicts framing, and no buy/sell/hold language."""
+    """Verify the quant section renders on sparse data with step number 0, a missing-input
+    disclosure naming the gaps, screens-not-verdicts framing, and no buy/sell/hold language."""
     stmts = [
         FinancialStatement(
             period=f"FY{2022 + i}",
@@ -208,7 +216,8 @@ def test_section_renders_with_missing_input_disclosure_on_sparse_data():
 
 
 def test_section_shows_both_implied_growth_models_separately():
-    """Verify the section shows the implied explicit-stage and perpetual growth models separately and discloses the discount-rate assumption."""
+    """Verify the section shows the implied explicit-stage and perpetual growth models separately
+    and discloses the discount-rate assumption."""
     stmts = [
         _stmt(
             2022 + i,
@@ -231,7 +240,8 @@ def test_section_shows_both_implied_growth_models_separately():
 
 
 def test_section_title_renders_without_step_number_in_markdown():
-    """Verify the quant section appears in report markdown under its own title, never as a numbered step."""
+    """Verify the quant section appears in report markdown under its own title, never as a numbered
+    step."""
     stmts = [_stmt(2023), _stmt(2024)]
     s = from_financial_statements(stmts, "TST")
     sec = render_quant_section(s, {})
@@ -258,7 +268,8 @@ def test_section_title_renders_without_step_number_in_markdown():
 
 
 def test_quant_api_response_serializes_with_nulls_intact():
-    """Verify the quant API response serializes with nulls preserved (uncomputed trend and valuation fields stay null) and no markdown emphasis in keys."""
+    """Verify the quant API response serializes with nulls preserved (uncomputed trend and valuation
+    fields stay null) and no markdown emphasis in keys."""
     stmts = [_stmt(2023), _stmt(2024)]
     s = from_financial_statements(stmts, "TST")
     results = compute_quant_results(s, {"currency": "USD"})
@@ -293,7 +304,8 @@ def test_quant_api_response_serializes_with_nulls_intact():
 
 
 def test_quant_api_response_expected_value_payload():
-    """Verify a QuantAPIResponse carries a computed expected value through JSON serialization intact."""
+    """Verify a QuantAPIResponse carries a computed expected value through JSON serialization
+    intact."""
     resp = QuantAPIResponse(
         ticker="TST",
         generated_at="2026-09-28T00:00:00Z",
@@ -307,7 +319,8 @@ def test_quant_api_response_expected_value_payload():
 # Renderer integration
 # ---------------------------------------------------------------------------
 def test_renderer_appends_quant_section_after_seven_steps():
-    """Verify the renderer appends the quant section after the untouched seven template steps, titled without a step number in markdown."""
+    """Verify the renderer appends the quant section after the untouched seven template steps,
+    titled without a step number in markdown."""
     from research_analyst.enums import ReportType, SecurityType
     from research_analyst.models import CompanyProfile, PriceSeries
     from research_analyst.reports.renderer import ReportRenderer
@@ -391,7 +404,8 @@ def _quant_client(stmts, price: float | None = None):
 
 
 def test_quant_endpoint_no_scenarios_returns_null_expected_value():
-    """Verify the quant endpoint without scenarios returns a null expected value with its reason, preserves nulls, and surfaces the price gap in missing inputs instead of hiding it."""
+    """Verify the quant endpoint without scenarios returns a null expected value with its reason,
+    preserves nulls, and surfaces the price gap in missing inputs instead of hiding it."""
     client = _quant_client([_stmt(2021 + i) for i in range(4)])
     if client is None:
         return
@@ -429,7 +443,8 @@ def _wired_stmt(year: int) -> FinancialStatement:
 
 
 def test_quant_endpoint_wires_latest_price_into_series():
-    """Verify with full wiring and a latest price, the Altman Z and Beneish M screens actually compute and no price gap is reported."""
+    """Verify with full wiring and a latest price, the Altman Z and Beneish M screens actually
+    compute and no price gap is reported."""
     client = _quant_client([_wired_stmt(2021 + i) for i in range(4)], price=150.0)
     if client is None:
         return
@@ -449,7 +464,8 @@ def test_quant_endpoint_wires_latest_price_into_series():
 
 def test_quant_endpoint_price_gap_surfaces_altman_x4_missing():
     # No price → Altman X4 must be named, never fabricated.
-    """Verify a missing price surfaces both the price gap and the Altman Z X4 input gap — never fabricated values."""
+    """Verify a missing price surfaces both the price gap and the Altman Z X4 input gap — never
+    fabricated values."""
     client = _quant_client([_wired_stmt(2021 + i) for i in range(4)])
     if client is None:
         return
@@ -472,7 +488,8 @@ def test_health_reports_commit_marker():
 
 
 def test_quant_endpoint_scenarios_expected_value():
-    """Verify scenarios passed to the quant endpoint produce the probability-weighted expected value with per-scenario contributions."""
+    """Verify scenarios passed to the quant endpoint produce the probability-weighted expected value
+    with per-scenario contributions."""
     import json
     import urllib.parse
 
@@ -489,7 +506,8 @@ def test_quant_endpoint_scenarios_expected_value():
 
 
 def test_quant_endpoint_discount_rate_enables_implied_growth():
-    """Verify implied growth is null without a discount rate and resolves once one is supplied with an FCF series present."""
+    """Verify implied growth is null without a discount rate and resolves once one is supplied with
+    an FCF series present."""
     client = _quant_client(
         [
             _stmt(

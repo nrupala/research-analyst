@@ -41,7 +41,8 @@ OUT = os.environ.get("OUT_DIR", "workers")
 
 
 def _get(path):
-    """GET a Cloudflare API path with the bearer token, returning the raw body bytes and the response content type."""
+    """GET a Cloudflare API path with the bearer token, returning the raw body bytes and the
+    response content type."""
     req = urllib.request.Request(
         API + path, headers={"Authorization": "Bearer " + TOKEN}
     )
@@ -93,7 +94,9 @@ def write_file(path, text):
 
 
 def main():
-    """Back up every Cloudflare worker in the account: download each script's modules and settings metadata into the output tree, failing soft per worker and exiting non-zero only when every worker failed."""
+    """Back up every Cloudflare worker in the account: download each script's modules and settings
+    metadata into the output tree, failing soft per worker and exiting non-zero only when every
+    worker failed."""
     listing = _get_json(f"/accounts/{ACCOUNT}/workers/scripts")
     scripts = listing.get("result") or []
     print(f"Found {len(scripts)} workers")

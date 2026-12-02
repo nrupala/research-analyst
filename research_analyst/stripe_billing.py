@@ -120,7 +120,8 @@ class GrantStore:
     """Persisted checkout grants (JSON file; in-memory for tests)."""
 
     def __init__(self, path: Path | str | None = None) -> None:
-        """Create a checkout-grant store, optionally backed by a JSON file at path, loading any existing grants."""
+        """Create a checkout-grant store, optionally backed by a JSON file at path, loading any
+        existing grants."""
         self._path = Path(path) if path else None
         self._grants: dict[str, Grant] = {}
         self._lock = threading.RLock()
@@ -138,12 +139,14 @@ class GrantStore:
             return grant
 
     def get(self, session_id: str) -> Grant | None:
-        """Return the checkout grant for a Stripe session id, or None when the session is unknown."""
+        """Return the checkout grant for a Stripe session id, or None when the session is unknown.
+        """
         with self._lock:
             return self._grants.get(session_id)
 
     def mark_claimed(self, session_id: str, key_id: str) -> Grant | None:
-        """Mark a session's grant as claimed by an API key, stamping the UTC claim time and persisting; returns None when the session is unknown or already claimed."""
+        """Mark a session's grant as claimed by an API key, stamping the UTC claim time and
+        persisting; returns None when the session is unknown or already claimed."""
         with self._lock:
             grant = self._grants.get(session_id)
             if grant is None or grant.claimed_key_id is not None:
@@ -154,7 +157,8 @@ class GrantStore:
             return grant
 
     def _load(self) -> None:
-        """Load persisted checkout grants into memory, skipping malformed entries; an unreadable file leaves the store empty with a warning."""
+        """Load persisted checkout grants into memory, skipping malformed entries; an unreadable
+        file leaves the store empty with a warning."""
         try:
             assert self._path is not None
             data = json.loads(self._path.read_text(encoding="utf-8"))
@@ -222,7 +226,8 @@ def verify_signature(
 
 
 def _stripe_post(path: str, form: dict[str, str], secret_key: str) -> dict[str, Any]:
-    """POST a form to the Stripe API with bearer-key auth and a 30-second timeout, returning the decoded JSON response."""
+    """POST a form to the Stripe API with bearer-key auth and a 30-second timeout, returning the
+    decoded JSON response."""
     request = urllib.request.Request(
         f"{STRIPE_API_BASE}{path}",
         data=urlencode(form).encode("utf-8"),

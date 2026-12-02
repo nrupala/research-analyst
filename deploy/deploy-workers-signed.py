@@ -39,7 +39,8 @@ WORKERS = {
 
 
 def main() -> None:
-    """Deploy one named Cloudflare worker through the signed-deploy wrapper, accepting an optional --note; exits non-zero when the worker name is unknown or the signed deploy fails."""
+    """Deploy one named Cloudflare worker through the signed-deploy wrapper, accepting an optional
+    --note; exits non-zero when the worker name is unknown or the signed deploy fails."""
     args = sys.argv[1:]
     if not args or args[0] not in WORKERS:
         raise SystemExit(

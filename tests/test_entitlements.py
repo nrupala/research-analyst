@@ -44,7 +44,8 @@ from research_analyst.entitlements import (
 
 
 def test_key_issuance_returns_raw_key_once():
-    """Verify key issuance returns the raw key once, stores only its SHA-256 hash, and the raw key appears nowhere in the stored record."""
+    """Verify key issuance returns the raw key once, stores only its SHA-256 hash, and the raw key
+    appears nowhere in the stored record."""
     store = KeyStore()
     record, raw = store.create("test", {RA_PRO})
     assert raw.startswith("ra_live_")
@@ -64,7 +65,8 @@ def test_verify_and_wrong_key():
 
 
 def test_revoke_fails_closed():
-    """Verify revocation makes a key stop verifying, and revoking twice or an unknown id reports False."""
+    """Verify revocation makes a key stop verifying, and revoking twice or an unknown id reports
+    False."""
     store = KeyStore()
     record, raw = store.create("test", {RA_PRO})
     assert store.revoke(record.key_id) is True
@@ -74,7 +76,8 @@ def test_revoke_fails_closed():
 
 
 def test_persistence_keeps_hashes_only(tmp_path):
-    """Verify persistence writes hashes only (the raw key is absent from the file) and a reloaded store still verifies the key."""
+    """Verify persistence writes hashes only (the raw key is absent from the file) and a reloaded
+    store still verifies the key."""
     path = tmp_path / "keys.json"
     store = KeyStore(path)
     record, raw = store.create("persisted", {RA_PRO})
@@ -86,7 +89,8 @@ def test_persistence_keeps_hashes_only(tmp_path):
 
 
 def test_twf_pro_bundle_unlocks_ra_pro():
-    """Verify the Think With Finance Pro bundle unlocks RA Pro and API access through the bundle mapping, but not white-label."""
+    """Verify the Think With Finance Pro bundle unlocks RA Pro and API access through the bundle
+    mapping, but not white-label."""
     store = KeyStore()
     record, raw = store.create("twf", {TWF_PRO})
     verified = store.verify(raw)
@@ -106,7 +110,8 @@ def test_no_entitlement_by_default():
 
 
 def test_effective_entitlements_does_not_mutate_record():
-    """Verify computing effective entitlements (with bundle expansion) does not mutate the record's stored entitlement set."""
+    """Verify computing effective entitlements (with bundle expansion) does not mutate the record's
+    stored entitlement set."""
     store = KeyStore()
     record, _ = store.create("twf", {TWF_PRO})
     effective = effective_entitlements(record)
@@ -138,7 +143,8 @@ def test_metering_sink_failure_does_not_break_recording():
 
 
 def test_white_label_profile_inactive_by_default():
-    """Verify a white-label profile is inactive when empty and active once an org name or a support-link choice is set."""
+    """Verify a white-label profile is inactive when empty and active once an org name or a
+    support-link choice is set."""
     assert WhiteLabelProfile().is_active() is False
     assert WhiteLabelProfile(org_name="Acme").is_active() is True
     assert WhiteLabelProfile(show_support_link=False).is_active() is True
@@ -150,7 +156,8 @@ def test_white_label_profile_inactive_by_default():
 
 
 def test_internal_mint_carries_the_stamp():
-    """Verify an internally minted key carries the internal class on its record and through verification."""
+    """Verify an internally minted key carries the internal class on its record and through
+    verification."""
     store = KeyStore()
     record, raw = store.create("ops", {API_ACCESS}, kind="internal")
     assert record.kind == "internal"
@@ -159,7 +166,8 @@ def test_internal_mint_carries_the_stamp():
 
 
 def test_customer_is_default_and_legacy_records_read_as_customer():
-    """Verify customer is the default key class, records written before the class existed read back as customer, and an unrecognized class value fails safe to customer."""
+    """Verify customer is the default key class, records written before the class existed read back
+    as customer, and an unrecognized class value fails safe to customer."""
     store = KeyStore()
     record, _ = store.create("plain", {RA_PRO})
     assert record.kind == "customer"
@@ -173,7 +181,8 @@ def test_customer_is_default_and_legacy_records_read_as_customer():
 
 
 def test_internal_mint_fails_closed():
-    """Verify minting fails closed: an unknown class raises, and an internal key may not carry a billing allowance."""
+    """Verify minting fails closed: an unknown class raises, and an internal key may not carry a
+    billing allowance."""
     store = KeyStore()
     with pytest.raises(ValueError):
         store.create("bad", {API_ACCESS}, kind="partner")

@@ -239,14 +239,17 @@ class _IPRateLimiter:
     """Per-IP rate limiter using token bucket. O(1) per check."""
 
     def __init__(self, rate: float = 2.0, burst: int = 5) -> None:
-        """Create a per-IP token-bucket rate limiter refilling at rate tokens per second with the given burst size, tracking at most 10,000 IPs."""
+        """Create a per-IP token-bucket rate limiter refilling at rate tokens per second with the
+        given burst size, tracking at most 10,000 IPs."""
         self._rate = rate
         self._burst = burst
         self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
         self._max_ips = 10_000
 
     def allow(self, ip: str) -> bool:
-        """Decide whether one request from an IP may proceed: refill its token bucket by elapsed time and spend one token when available; the least-recently used IP bucket is evicted at capacity."""
+        """Decide whether one request from an IP may proceed: refill its token bucket by elapsed
+        time and spend one token when available; the least-recently used IP bucket is evicted at
+        capacity."""
         now = time.monotonic()
         if ip in self._buckets:
             tokens, last = self._buckets[ip]
@@ -283,7 +286,8 @@ class _KeyRateLimiter:
         self._hits: dict[str, deque[float]] = {}
 
     def allow(self, key_id: str, cap_per_minute: int) -> bool:
-        """Decide whether one request under a key may proceed: drop hits older than 60 seconds, then allow while the key's hits in the window stay below its per-minute cap."""
+        """Decide whether one request under a key may proceed: drop hits older than 60 seconds, then
+        allow while the key's hits in the window stay below its per-minute cap."""
         now = time.monotonic()
         window = self._hits.setdefault(key_id, deque())
         while window and now - window[0] > 60.0:
@@ -384,7 +388,9 @@ def create_app(
     scenario_store: ScenarioStore | None = None,
     watchlist_store: WatchlistStore | None = None,
 ) -> FastAPI:
-    """Build the Research Analyst FastAPI application: CORS and gzip middleware, security headers, and all API routes wired to the given (or default) orchestrator, rate limiter, key store, metering, grant, telemetry, scenario, and watchlist stores."""
+    """Build the Research Analyst FastAPI application: CORS and gzip middleware, security headers,
+    and all API routes wired to the given (or default) orchestrator, rate limiter, key store,
+    metering, grant, telemetry, scenario, and watchlist stores."""
     app = FastAPI(
         title="Research Analyst",
         description="Institutional-grade equity and ETF research agent.",

@@ -34,7 +34,8 @@ def test_disclaimer_constants():
     assert DISCLAIMER_VERSION and isinstance(DISCLAIMER_VERSION, str)
 
 def test_render_footer():
-    """Verify the footer renderer includes the informational-purposes wording in text, markdown, and HTML forms, and rejects an unknown format."""
+    """Verify the footer renderer includes the informational-purposes wording in text, markdown, and
+    HTML forms, and rejects an unknown format."""
     text = render_footer("text")
     assert "informational purposes only" in text.lower()
 

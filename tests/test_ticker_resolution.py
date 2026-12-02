@@ -35,7 +35,8 @@ from research_analyst.resolver import resolve_subject
 
 
 def _provider_with_info(info: dict) -> MarketDataProvider:
-    """Build a market-data provider whose yfinance ticker lookup returns the given info dict, with the disk cache bypassed."""
+    """Build a market-data provider whose yfinance ticker lookup returns the given info dict, with
+    the disk cache bypassed."""
     p = MarketDataProvider()
     # Bypass the disk cache in tests.
     p._cache = MagicMock()
@@ -81,7 +82,8 @@ async def test_resolves_with_price_only():
 
 async def test_international_ticker_resolves():
     # RY.TO-style international listing: name + price + non-USD currency.
-    """Verify an international listing (RY.TO shape: name, price, CAD, Toronto exchange) resolves with its currency and name."""
+    """Verify an international listing (RY.TO shape: name, price, CAD, Toronto exchange) resolves
+    with its currency and name."""
     p = _provider_with_info({
         "longName": "Royal Bank of Canada",
         "quoteType": "EQUITY",
@@ -115,7 +117,8 @@ def test_alias_icici_maps_to_icicibank_nse():
 
 
 def test_bare_symbol_suggests_ns():
-    """Verify a bare Indian symbol is ambiguous with an NSE candidate and a did-you-mean note, not silently resolved."""
+    """Verify a bare Indian symbol is ambiguous with an NSE candidate and a did-you-mean note, not
+    silently resolved."""
     r = resolve_subject("ICICIBANK", [])
     assert r.status == "ambiguous"
     assert r.candidates and r.candidates[0].symbol == "ICICIBANK.NS"

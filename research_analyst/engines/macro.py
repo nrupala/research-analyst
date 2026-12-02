@@ -333,7 +333,8 @@ class MacroEngine:
 
     @staticmethod
     def _classify_rate_regime(macro: MacroSnapshot) -> str:
-        """Classify the rate regime from the US 10Y yield: peak above 4.5%, rising above 3.5%, stable above 2%, trough otherwise; unknown when the yield is missing."""
+        """Classify the rate regime from the US 10Y yield: peak above 4.5%, rising above 3.5%,
+        stable above 2%, trough otherwise; unknown when the yield is missing."""
         if macro.us_10y_yield is None:
             return "unknown"
         if macro.us_10y_yield > 0.045:
@@ -347,7 +348,8 @@ class MacroEngine:
 
     @staticmethod
     def _classify_inflation_regime(macro: MacroSnapshot) -> str:
-        """Classify the inflation regime from CPI year-over-year: elevated above 4%, moderating above 2.5%, low above 0.5%, deflation otherwise; unknown when missing."""
+        """Classify the inflation regime from CPI year-over-year: elevated above 4%, moderating
+        above 2.5%, low above 0.5%, deflation otherwise; unknown when missing."""
         if macro.cpi_yoy is None:
             return "unknown"
         if macro.cpi_yoy > 0.04:
@@ -361,7 +363,8 @@ class MacroEngine:
 
     @staticmethod
     def _classify_growth_regime(macro: MacroSnapshot) -> str:
-        """Classify the growth regime from latest GDP growth: expansion above 3%, slowdown above 1%, stagnation above -0.5%, contraction otherwise; unknown when missing."""
+        """Classify the growth regime from latest GDP growth: expansion above 3%, slowdown above 1%,
+        stagnation above -0.5%, contraction otherwise; unknown when missing."""
         if macro.gdp_growth_latest is None:
             return "unknown"
         if macro.gdp_growth_latest > 0.03:
@@ -375,7 +378,8 @@ class MacroEngine:
 
     @staticmethod
     def _classify_credit_regime(macro: MacroSnapshot) -> str:
-        """Classify the credit regime from the high-yield spread: tightening above 6%, neutral above 4%, easing otherwise; unknown when the spread is missing."""
+        """Classify the credit regime from the high-yield spread: tightening above 6%, neutral above
+        4%, easing otherwise; unknown when the spread is missing."""
         if macro.credit_spread_hy is None:
             return "unknown"
         if macro.credit_spread_hy > 0.06:
@@ -387,7 +391,8 @@ class MacroEngine:
 
     @staticmethod
     def _classify_volatility_regime(macro: MacroSnapshot) -> str:
-        """Classify the volatility regime from the VIX: crisis above 35, elevated above 25, moderate above 15, low otherwise; unknown when the VIX is missing."""
+        """Classify the volatility regime from the VIX: crisis above 35, elevated above 25, moderate
+        above 15, low otherwise; unknown when the VIX is missing."""
         if macro.vix is None:
             return "unknown"
         if macro.vix > 35:
@@ -413,7 +418,9 @@ class MacroEngine:
 
     @staticmethod
     def _describe_cycle(phase: str, sector: str) -> str:
-        """Return the canned narrative for a business-cycle phase (expansion, late cycle, contraction, recovery) as it applies to a sector, with a limited-data fallback for unknown phases."""
+        """Return the canned narrative for a business-cycle phase (expansion, late cycle,
+        contraction, recovery) as it applies to a sector, with a limited-data fallback for
+        unknown phases."""
         descriptions: dict[str, str] = {
             "expansion": (
                 f"Economy in expansion phase. {sector} sector typically benefits from "

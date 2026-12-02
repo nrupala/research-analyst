@@ -79,7 +79,8 @@ def _load(name: str) -> dict:
 
 
 def test_ecb_fixtures_parse_to_recorded_values():
-    """Verify the ECB SDMX fixtures parse to the recorded EUR/USD, deposit facility rate, and HICP values with their periods."""
+    """Verify the ECB SDMX fixtures parse to the recorded EUR/USD, deposit facility rate, and HICP
+    values with their periods."""
     exr = parse_sdmx_latest(_load("ecb_exr.json"), ECB_EUR_USD_KEY)
     assert exr is not None
     assert (exr.period, exr.value) == ("2026-10-13", 1.1188)
@@ -101,7 +102,8 @@ def test_bundesbank_fixture_parses_to_recorded_value():
 
 
 def test_sdmx_parse_missing_stays_missing():
-    """Verify empty payloads, empty datasets, and a payload queried for a series it does not contain all parse to None."""
+    """Verify empty payloads, empty datasets, and a payload queried for a series it does not contain
+    all parse to None."""
     assert parse_sdmx_latest({}, ECB_EUR_USD_KEY) is None
     assert parse_sdmx_latest({"dataSets": [], "structure": {}}, ECB_EUR_USD_KEY) is None
     # A real payload queried for a series it does not contain.
@@ -109,7 +111,8 @@ def test_sdmx_parse_missing_stays_missing():
 
 
 def test_sdmx_client_negotiation_differs_by_source():
-    """Verify SDMX negotiation differs by source: the ECB client sends the format query parameter, the Bundesbank client omits it (it 406s) and negotiates via the Accept header."""
+    """Verify SDMX negotiation differs by source: the ECB client sends the format query parameter,
+    the Bundesbank client omits it (it 406s) and negotiates via the Accept header."""
     seen: list[tuple[str, str]] = []
 
     def fake_fetch(url: str, accept: str = "application/json") -> dict:
@@ -136,7 +139,8 @@ def test_sdmx_client_negotiation_differs_by_source():
 
 
 def _sdmx_transport(url: str, accept: str = "application/json") -> dict:
-    """Fake SDMX transport: serve the recorded ECB or Bundesbank fixture matching the URL's dataflow, failing on anything unexpected."""
+    """Fake SDMX transport: serve the recorded ECB or Bundesbank fixture matching the URL's
+    dataflow, failing on anything unexpected."""
     if "/EXR/" in url:
         return _load("ecb_exr.json")
     if "/FM/" in url:
@@ -149,7 +153,8 @@ def _sdmx_transport(url: str, accept: str = "application/json") -> dict:
 
 
 async def test_ecb_provider_composes_all_series():
-    """Verify the ECB provider composes all three series (FX, deposit facility rate, HICP) with as-of dates."""
+    """Verify the ECB provider composes all three series (FX, deposit facility rate, HICP) with
+    as-of dates."""
     with patch.object(sdmx_module, "_fetch_json", side_effect=_sdmx_transport):
         macro = await EcbProvider().get_latest_macro()
     assert macro is not None
@@ -162,7 +167,8 @@ async def test_ecb_provider_composes_all_series():
 
 
 async def test_ecb_provider_partial_failure_keeps_good_series():
-    """Verify a failed deposit-facility fetch leaves that field missing while FX and HICP still land."""
+    """Verify a failed deposit-facility fetch leaves that field missing while FX and HICP still
+    land."""
     def flaky(url: str, accept: str = "application/json") -> dict:
         if "/FM/" in url:
             raise OSError("boom")
@@ -183,7 +189,8 @@ async def test_ecb_provider_total_failure_is_none():
 
 
 async def test_bundesbank_provider_uses_recorded_transport():
-    """Verify the Bundesbank provider returns the recorded Bund yield and as-of date through the fake transport."""
+    """Verify the Bundesbank provider returns the recorded Bund yield and as-of date through the
+    fake transport."""
     with patch.object(sdmx_module, "_fetch_json", side_effect=_sdmx_transport):
         macro = await BundesbankProvider().get_latest_macro()
     assert macro is not None
@@ -203,14 +210,16 @@ async def test_bundesbank_provider_degrades_to_none():
 
 
 def test_eurostat_fixtures_parse_to_recorded_values():
-    """Verify the Eurostat JSON-stat fixtures parse to the recorded HICP and GDP values, and an empty payload parses to None."""
+    """Verify the Eurostat JSON-stat fixtures parse to the recorded HICP and GDP values, and an
+    empty payload parses to None."""
     assert parse_jsonstat_latest(_load("eurostat_hicp_minr.json")) == ("2026-08", 3.2)
     assert parse_jsonstat_latest(_load("eurostat_tec00115_gdp.json")) == ("2025", 1.2)
     assert parse_jsonstat_latest({}) is None
 
 
 def _eurostat_transport(url: str, accept: str = "application/json") -> dict:
-    """Fake Eurostat transport: serve the recorded HICP or GDP fixture by dataset id in the URL, failing on anything unexpected."""
+    """Fake Eurostat transport: serve the recorded HICP or GDP fixture by dataset id in the URL,
+    failing on anything unexpected."""
     if "prc_hicp_minr" in url:
         return _load("eurostat_hicp_minr.json")
     if "tec00115" in url:
@@ -241,7 +250,8 @@ async def test_eurostat_provider_degrades_to_none():
 
 
 def test_boj_fixtures_parse_to_recorded_values():
-    """Verify the BoJ parser reads the recorded USD/JPY (158.34) and policy-rate (1.5) observations with their dates."""
+    """Verify the BoJ parser reads the recorded USD/JPY (158.34) and policy-rate (1.5) observations
+    with their dates."""
     fx = parse_latest_observation(_load("boj_fm08_usdjpy.json"))
     assert fx == (date(2026, 10, 9), 158.34)
     policy = parse_latest_observation(_load("boj_ir01_policy_rate.json"))
@@ -249,7 +259,8 @@ def test_boj_fixtures_parse_to_recorded_values():
 
 
 def test_boj_parse_missing_stays_missing():
-    """Verify empty, result-less, and null-valued BoJ payloads all parse to None — missing stays missing."""
+    """Verify empty, result-less, and null-valued BoJ payloads all parse to None — missing stays
+    missing."""
     assert parse_latest_observation({}) is None
     assert parse_latest_observation({"RESULTSET": []}) is None
     nulls = {"RESULTSET": [{"VALUES": {"SURVEY_DATES": [20261013], "VALUES": [None]}}]}
@@ -257,7 +268,8 @@ def test_boj_parse_missing_stays_missing():
 
 
 def _boj_transport(base: str, db: str, code: str, start: str, end: str) -> dict:
-    """Fake BoJ transport: serve the recorded FM08 or IR01 fixture by database name, failing on anything unexpected."""
+    """Fake BoJ transport: serve the recorded FM08 or IR01 fixture by database name, failing on
+    anything unexpected."""
     if db == "FM08":
         return _load("boj_fm08_usdjpy.json")
     if db == "IR01":
@@ -266,7 +278,8 @@ def _boj_transport(base: str, db: str, code: str, start: str, end: str) -> dict:
 
 
 async def test_boj_provider_composes_both_series():
-    """Verify the BoJ provider composes USD/JPY and the policy rate (named as the Basic Discount Rate series) from its two series."""
+    """Verify the BoJ provider composes USD/JPY and the policy rate (named as the Basic Discount
+    Rate series) from its two series."""
     with patch(
         "research_analyst.providers.boj._fetch_series", side_effect=_boj_transport
     ):
@@ -302,7 +315,8 @@ async def test_boj_provider_total_failure_is_none():
 
 
 def test_boj_registry_entries_carry_obligation_flags():
-    """Verify the BoJ registry entries for FX and policy rate are wired and carry the credit-line and pre-release-notification obligation flags."""
+    """Verify the BoJ registry entries for FX and policy rate are wired and carry the credit-line
+    and pre-release-notification obligation flags."""
     for dataset in ("fx_rates", "policy_rate"):
         entry = primary_entry(dataset, "JP")
         assert entry is not None
@@ -321,7 +335,8 @@ FETCHED_SERIES = {"CPIAUCSL", "A191RL1Q225SBEA", "BAMLH0A0HYM2", "T10Y2Y"}
 
 
 def test_every_fetched_fred_series_has_a_classification():
-    """Verify the set of FRED series the market-data module actually fetches equals the declared fetched set and every one has a rights classification."""
+    """Verify the set of FRED series the market-data module actually fetches equals the declared
+    fetched set and every one has a rights classification."""
     source = Path(market_data_module.__file__).read_text()
     fetched = set(re.findall(r'_gated\("([A-Z0-9]+)"', source))
     assert fetched == FETCHED_SERIES
@@ -330,7 +345,8 @@ def test_every_fetched_fred_series_has_a_classification():
 
 
 def test_fred_classifications_match_series_sources():
-    """Verify FRED rights classifications: CPI and GDP are public domain and displayable, the ICE high-yield index is third-party copyrighted and not displayable."""
+    """Verify FRED rights classifications: CPI and GDP are public domain and displayable, the ICE
+    high-yield index is third-party copyrighted and not displayable."""
     cpi = fred_series_rights("CPIAUCSL")
     assert cpi is not None and cpi.rights == RIGHTS_PUBLIC_DOMAIN
     assert "Bureau of Labor Statistics" in cpi.source_organization
@@ -353,14 +369,17 @@ def test_fred_classifications_match_series_sources():
 
 
 def test_fred_gate_fails_closed_for_unclassified_series():
-    """Verify an unclassified or empty FRED series id has no rights entry and is not displayable — the gate fails closed."""
+    """Verify an unclassified or empty FRED series id has no rights entry and is not displayable —
+    the gate fails closed."""
     assert fred_series_rights("NO_SUCH_SERIES") is None
     assert fred_series_displayable("NO_SUCH_SERIES") is False
     assert fred_series_displayable("") is False
 
 
 async def test_populate_fred_never_fetches_the_gated_series():
-    """Verify FRED population never fetches the rights-gated high-yield series, populates the public-domain series as before, and leaves the credit spread unset rather than substituting a value."""
+    """Verify FRED population never fetches the rights-gated high-yield series, populates the
+    public-domain series as before, and leaves the credit spread unset rather than substituting a
+    value."""
     fetched: list[str] = []
 
     def fake_observations(series_id: str, api_key: str, base_url: str, limit: int = 14):
@@ -399,7 +418,8 @@ async def test_populate_fred_never_fetches_the_gated_series():
 
 class _FakeEcb:
     async def get_latest_macro(self):
-        """Fake ECB provider: return the recorded ECB macro values (EUR/USD, deposit facility rate, HICP) with their as-of dates."""
+        """Fake ECB provider: return the recorded ECB macro values (EUR/USD, deposit facility rate,
+        HICP) with their as-of dates."""
         from research_analyst.providers.sdmx import EcbMacro
 
         return EcbMacro(
@@ -422,7 +442,8 @@ class _FakeBundesbank:
 
 class _FakeEurostat:
     async def get_latest_macro(self):
-        """Fake Eurostat provider: return the recorded EU HICP and GDP growth values with their as-of dates."""
+        """Fake Eurostat provider: return the recorded EU HICP and GDP growth values with their
+        as-of dates."""
         from research_analyst.providers.sdmx import EurostatMacro
 
         return EurostatMacro(
@@ -435,7 +456,8 @@ class _FakeEurostat:
 
 class _FakeBoj:
     async def get_latest_rates(self):
-        """Fake BoJ provider: return the recorded USD/JPY and policy-rate values with their as-of dates."""
+        """Fake BoJ provider: return the recorded USD/JPY and policy-rate values with their as-of
+        dates."""
         from research_analyst.providers.boj import BojRates
 
         return BojRates(
@@ -461,7 +483,9 @@ class _NoneProvider:
 
 
 async def test_populate_first_sources_step2_adds_provenance_only():
-    """Verify first-source population adds the ECB, Bundesbank, Eurostat, and BoJ values (rates as fractions, FX as published) plus the supplemental source labels, touching no pre-existing field."""
+    """Verify first-source population adds the ECB, Bundesbank, Eurostat, and BoJ values (rates as
+    fractions, FX as published) plus the supplemental source labels, touching no pre-existing
+    field."""
     snapshot = MacroSnapshot(as_of_date=date(2026, 10, 14), us_10y_yield=0.041)
     provider = MarketDataProvider()
     with (
@@ -502,7 +526,8 @@ async def test_populate_first_sources_step2_adds_provenance_only():
 
 
 async def test_populate_first_sources_step2_failure_leaves_fields_empty():
-    """Verify when every first-source provider returns nothing, population reports False and leaves all supplemental fields empty."""
+    """Verify when every first-source provider returns nothing, population reports False and leaves
+    all supplemental fields empty."""
     snapshot = MacroSnapshot(as_of_date=date(2026, 10, 14))
     provider = MarketDataProvider()
     with (

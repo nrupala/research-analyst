@@ -138,7 +138,8 @@ class TreasuryProvider:
     """Async facade over the Fiscal Data API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
-        """Create a US Treasury (Fiscal Data) provider rooted at the given base URL or the configured Treasury endpoint."""
+        """Create a US Treasury (Fiscal Data) provider rooted at the given base URL or the
+        configured Treasury endpoint."""
         self._base_url = (base_url or settings.market.treasury_base_url).rstrip("/")
 
     async def get_avg_interest_rates(self) -> TreasuryAvgRates | None:

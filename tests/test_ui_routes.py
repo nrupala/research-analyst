@@ -24,7 +24,9 @@ def test_help_page_serves():
 
 
 def test_privacy_page_serves_and_states_the_telemetry_truth():
-    """Verify the privacy page states the telemetry truth as built: logs carry route, status, timing, and the key record id — never the key itself, IPs, or query strings — with 90-day retention and the contact address."""
+    """Verify the privacy page states the telemetry truth as built: logs carry route, status,
+    timing, and the key record id — never the key itself, IPs, or query strings — with 90-day
+    retention and the contact address."""
     r = client.get("/privacy.html")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
@@ -61,7 +63,9 @@ SELLER_STRIP = "Sold by 2351485 ALBERTA INC. (AIMLDS)"
 
 
 def test_pricing_page_serves_with_the_transaction_standard():
-    """Verify the pricing page meets the transaction standard: plain-terms buying section naming the seller of record, the seller strip, the adopted plan prices and allowances, and buy buttons posting the plan keys checkout accepts."""
+    """Verify the pricing page meets the transaction standard: plain-terms buying section naming the
+    seller of record, the seller strip, the adopted plan prices and allowances, and buy buttons
+    posting the plan keys checkout accepts."""
     r = client.get("/pricing.html")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
@@ -80,7 +84,8 @@ def test_pricing_page_serves_with_the_transaction_standard():
 
 
 def test_terms_page_serves():
-    """Verify the terms page serves with the paid-tiers/API/data-licensing section, including the never-sold-or-redistributed source-data term, and the seller strip."""
+    """Verify the terms page serves with the paid-tiers/API/data-licensing section, including the
+    never-sold-or-redistributed source-data term, and the seller strip."""
     r = client.get("/terms.html")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
@@ -92,7 +97,8 @@ def test_terms_page_serves():
 def test_seller_strip_on_every_page():
     # Transaction-page standard: the strip rides in the footer of every
     # page of the product — app, help, privacy, pricing, terms.
-    """Verify the seller strip and the Stripe payments note ride in the footer of every product page."""
+    """Verify the seller strip and the Stripe payments note ride in the footer of every product
+    page."""
     for path in ("/", "/help.html", "/privacy.html", "/pricing.html", "/terms.html"):
         r = client.get(path)
         assert r.status_code == 200, path
@@ -103,7 +109,8 @@ def test_seller_strip_on_every_page():
 def test_checkout_return_panel_is_wired_in_the_app():
     # The Stripe success URL lands on / with ?checkout=success and a
     # session id; the app must consume it and claim the key there.
-    """Verify the app page carries the checkout-return panel that consumes the Stripe success redirect and claims the key via the billing claim endpoint."""
+    """Verify the app page carries the checkout-return panel that consumes the Stripe success
+    redirect and claims the key via the billing claim endpoint."""
     r = client.get("/")
     assert r.status_code == 200
     assert 'id="checkout-result"' in r.text

@@ -31,14 +31,16 @@ def test_us_default():
 
 def test_class_share_is_us():
     # a dotted US class share must NOT be treated as an exchange suffix
-    """Verify a dotted US class share (BRK.B) is not mistaken for an exchange suffix and resolves as US."""
+    """Verify a dotted US class share (BRK.B) is not mistaken for an exchange suffix and resolves as
+    US."""
     assert m.suffix_of("BRK.B") == ""
     assert m.resolve("BRK.B").code == "US"
     assert m.is_us("BRK.B") is True
 
 
 def test_international_suffixes():
-    """Verify international suffixes resolve to their markets and currencies (IN, UK, DE, JP, AU, FR, HK, CA) and are not US."""
+    """Verify international suffixes resolve to their markets and currencies (IN, UK, DE, JP, AU,
+    FR, HK, CA) and are not US."""
     assert m.resolve("RELIANCE.NS").code == "IN"
     assert m.resolve("RELIANCE.NS").currency == "INR"
     assert m.resolve("BP.L").currency == "GBP"
@@ -58,7 +60,8 @@ def test_sector_etf_and_disclaimer_key():
 
 
 def test_fx_pair():
-    """Verify FX pair symbols are built against USD, USD itself yields no pair, and inputs are case-normalized."""
+    """Verify FX pair symbols are built against USD, USD itself yields no pair, and inputs are
+    case-normalized."""
     assert m.fx_pair("INR") == "INRUSD=X"
     assert m.fx_pair("GBP") == "GBPUSD=X"
     assert m.fx_pair("USD") is None
