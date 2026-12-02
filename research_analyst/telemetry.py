@@ -175,6 +175,30 @@ class TelemetryRecorder:
             err[k] = err.get(k, 0) + 1
             self._mark_dirty()
 
+    # -- diagnostics support ---------------------------------------------
+
+    @property
+    def directory(self) -> Path | None:
+        """The state directory this recorder persists into, or None when in-memory only."""
+        return self._dir
+
+    def recent_log_lines(self, limit: int = 200) -> list[str]:
+        """Return the most recent structured request-log lines (today's file, then yesterday's),
+        for the diagnostics bundle's log extract; empty when not persistent."""
+        if self._dir is None:
+            return []
+        lines: list[str] = []
+        try:
+            files = sorted(self._dir.glob("requests-*.jsonl"))[-2:]
+            for file in files:
+                lines.extend(
+                    line for line in file.read_text(encoding="utf-8").splitlines() if line.strip()
+                )
+        except OSError:
+            logger.warning("telemetry: log extract read failed", exc_info=True)
+            return []
+        return lines[-limit:]
+
     # -- summary --------------------------------------------------------
 
     def summary(self, day: str | None = None) -> dict[str, Any]:
