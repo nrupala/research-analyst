@@ -375,6 +375,107 @@ class QuantHistoryPayload(BaseModel):
     n_periods: int = 0
     span_years: float | None = None
     meets_10y_quarterly_target: bool = False
+# ---------------------------------------------------------------------------
+# Wave 3 payloads (B1-B6, G1, G2, C1 + C2(a), B4 curriculum)
+# ---------------------------------------------------------------------------
+
+
+class QuantGrahamPayload(BaseModel):
+    pe_ratio: float | None = None
+    pb_ratio: float | None = None
+    pe_times_pb: float | None = None
+    current_ratio: float | None = None
+    eps_all_positive: bool | None = None
+    criteria_met: list[str] = Field(default_factory=list)
+    criteria_failed: list[str] = Field(default_factory=list)
+    untested: list[str] = Field(default_factory=list)
+
+
+class QuantDalioPayload(BaseModel):
+    diversification_factor: float | None = None
+    risk_parity_weights: list[float] | None = None
+    debt_cycle_gauge: str | None = None
+    debt_cycle_stage: str | None = None
+    leverage_gap: float | None = None
+    leverage_level: float | None = None
+
+
+class QuantBuffettPayload(BaseModel):
+    owner_earnings_latest: float | None = None
+    moat_mean_roic: float | None = None
+    moat_periods_above_hurdle: float | None = None
+    moat_reading: str | None = None
+    equity_bond_spread_latest: float | None = None
+
+
+class QuantSchlossPayload(BaseModel):
+    pb_ratio: float | None = None
+    price_to_ncav: float | None = None
+    debt_to_equity: float | None = None
+    criteria_met: list[str] = Field(default_factory=list)
+    criteria_failed: list[str] = Field(default_factory=list)
+    untested: list[str] = Field(default_factory=list)
+
+
+class QuantKlarmanPayload(BaseModel):
+    margin_of_safety: float | None = None
+    clears_threshold: bool | None = None
+    price_to_ncav: float | None = None
+
+
+class QuantMastersPayload(BaseModel):
+    graham: QuantGrahamPayload = Field(default_factory=QuantGrahamPayload)
+    dalio: QuantDalioPayload = Field(default_factory=QuantDalioPayload)
+    buffett: QuantBuffettPayload = Field(default_factory=QuantBuffettPayload)
+    schloss: QuantSchlossPayload = Field(default_factory=QuantSchlossPayload)
+    klarman: QuantKlarmanPayload = Field(default_factory=QuantKlarmanPayload)
+
+
+class QuantDamodaranPayload(BaseModel):
+    gordon_ddm: float | None = None
+    justified_pe: float | None = None
+    growth_company_value: float | None = None
+    distressed_company_value: float | None = None
+    expansion_option_value: float | None = None
+
+
+class QuantTrendTechnicalPayload(BaseModel):
+    time_series_momentum: float | None = None
+    trend_filter_position: str | None = None
+    trend_filter_distance: float | None = None
+    weinstein_stage: int | None = None
+    darvas_box_top: float | None = None
+    darvas_box_bottom: float | None = None
+    above_box: bool | None = None
+    rsi_14_latest: float | None = None
+    macd_latest: float | None = None
+    ma_fast: float | None = None
+    ma_slow: float | None = None
+    price_above_fast: bool | None = None
+    fast_above_slow: bool | None = None
+    evidence_base: str = ""
+
+
+class QuantFintechPayload(BaseModel):
+    take_rate: float | None = None
+    net_interest_margin: float | None = None
+    cac: float | None = None
+    ltv: float | None = None
+    ltv_to_cac: float | None = None
+    cac_payback_months: float | None = None
+    cohort_retention: list[float | None] = Field(default_factory=list)
+    contribution_per_user: float | None = None
+    total_contribution: float | None = None
+    break_even_users: float | None = None
+
+
+class QuantMethodEntry(BaseModel):
+    slug: str
+    name: str
+    depends_on: list[str] = Field(default_factory=list)
+    literacy_requirements: list[str] = Field(default_factory=list)
+    engine_ref: str = ""
+    summary: str = ""
 
 
 class QuantAPIResponse(BaseModel):
@@ -401,6 +502,15 @@ class QuantAPIResponse(BaseModel):
     # Wave 2 (E4/E1): point-in-time backtest + history coverage.
     backtest: QuantBacktestPayload | None = None
     history: QuantHistoryPayload = Field(default_factory=QuantHistoryPayload)
+    # Wave 3 (B1-B6, G1, G2, C1 + C2(a), B4): masters, Damodaran lenses,
+    # trend/technical, fintech surface, dependency-ordered curriculum.
+    masters: QuantMastersPayload = Field(default_factory=QuantMastersPayload)
+    damodaran: QuantDamodaranPayload = Field(default_factory=QuantDamodaranPayload)
+    trend_technical: QuantTrendTechnicalPayload = Field(
+        default_factory=QuantTrendTechnicalPayload
+    )
+    fintech: QuantFintechPayload = Field(default_factory=QuantFintechPayload)
+    curriculum: list[QuantMethodEntry] = Field(default_factory=list)
     missing_inputs: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
 

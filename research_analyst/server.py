@@ -1349,6 +1349,11 @@ def create_app(
             ),
             backtest=results["backtest"],
             history=results["history"],
+            masters=results["masters"],
+            damodaran=results["damodaran"],
+            trend_technical=results["trend_technical"],
+            fintech=results["fintech"],
+            curriculum=results["curriculum"],
             missing_inputs=results["missing_inputs"],
             assumptions=results["assumptions"],
         )
