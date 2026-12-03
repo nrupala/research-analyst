@@ -221,6 +221,11 @@ def test_additions_leave_preexisting_keys_unchanged():
         "dcf_fade",
         "monte_carlo",
         "discount_rate_source",
+        # Wave 2 additions (A7 mid-year DCF pair + A4 forecast pair).
+        "dcf_midyear_enterprise_value",
+        "dcf_end_of_year_enterprise_value",
+        "forecast_conclusion",
+        "forecast_steps",
     }
     # Scalars carry the same values the engine computes directly.
     assert r["trends"]["revenue_cagr"] == trends_engine.series_cagr(s.revenue)
