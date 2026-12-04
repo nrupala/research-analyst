@@ -15,6 +15,12 @@ payload). Formats: `json` (default), `xml`, `markdown`, `html`, `ts`
 |---|---|---|---|
 | `/api/research` | POST | Full 7-step research report | json, xml, markdown, html, ts, csv, pdf |
 | `/api/research/quant` | GET | Quant engine results for a ticker | json |
+| `/api/research/quant/presets` | GET | Quant Lab assumption presets (bull/base/bear templates) | json |
+| `/api/research/quant/share` | GET | Replay a shareable assumption link (`?a=<token>`) | json |
+| `/api/research/quant/citations` | GET | Per-input source citations for the assumption panel | json |
+| `/api/research/quant/export` | GET | Quant analysis export (`?format=csv\|pdf`) | csv, pdf |
+| `/api/quant/scenarios` | POST / GET | Save / list your Quant Lab scenarios (key required) | json |
+| `/api/quant/scenarios/{id}` | DELETE | Delete your Quant Lab scenario | json |
 | `/api/research/embed` | GET | Standalone embed card for a ticker's report | html |
 | `/api/research/shared/{token}` | GET | A saved scenario's report via its share link (no key) | all research formats |
 | `/api/scenarios` | POST / GET | Save / list your scenarios (key required) | json |
@@ -179,6 +185,43 @@ The quant payload additionally carries (full detail in
   the TWF blog topic queue in machine-readable form. Two entries
   (Monte Carlo DCF, mean reversion) name Wave 1 PR #151 as their
   engine dependency.
+### Quant Lab (Wave 4: F1, F2, F3)
+
+The lab surfaces ride the same compute path and the same key/rate gates
+as `/api/research/quant`. Full record: `docs/QUANT-WAVE4.md`.
+
+- **Presets (F1).** `GET /api/research/quant/presets` returns the three
+  templates. Each is a documented convention: a discount-rate delta
+  against the caller's own anchor rate (bear +0.02, base 0.00,
+  bull −0.01), a terminal growth (0.015 / 0.025 / 0.035), and
+  expected-value scenario probabilities (0.50/0.35/0.15,
+  0.25/0.50/0.25, 0.15/0.35/0.50). Templates never invent scenario
+  values; values always come from the caller.
+- **Saved quant scenarios (F1).** `POST /api/quant/scenarios` takes
+  either `{name, preset, ticker, anchor_discount_rate, scenario_values:
+  [{label, value}]}` (built from a template) or `{name, assumption_set:
+  {ticker, preset, discount_rate, terminal_growth, scenarios}}`. The
+  response carries the saved scenario, its shareable assumption link,
+  and `missing_inputs` naming anything the build could not supply (an
+  unanchored discount rate, an unmatched scenario label). List and
+  delete mirror `/api/scenarios`; without a key store the endpoints
+  answer 503.
+- **Shareable assumption link (F2).** `GET /api/research/quant/share?a=
+  <token>` recomputes the study from the token's assumption set. The
+  token encodes assumptions ONLY (ticker, preset, discount rate,
+  terminal growth, scenario values/probabilities) — no statement or
+  market data — so the same link reproduces the same computed outputs
+  for the same statements.
+- **Export (F2).** `GET /api/research/quant/export?ticker=…&format=
+  csv|pdf` (assumptions via `discount_rate`/`scenarios` or the share
+  token `a`) returns the computed series as CSV or the quant report as
+  PDF. Exports carry the computed analysis only — never underlying
+  source data — and missing values export as "Not available".
+- **Citations (F3).** `GET /api/research/quant/citations?ticker=…`
+  (with `preset` + `discount_rate`, or a share token `a`) returns one
+  `{input, value, source, as_of, kind}` row per assumption input,
+  including the statements row (declared statement source; as-of = the
+  latest period). Citation rows also ride both exports.
 
 ### Request bodies
 

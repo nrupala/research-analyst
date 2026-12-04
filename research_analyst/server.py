@@ -101,6 +101,12 @@ from .models import ResearchRequest
 from .orchestrator import ResearchOrchestrator
 from .providers.market_data import MarketDataProvider
 from .providers.sec_edgar import SECEdgarProvider
+from .quant_export import quant_csv, quant_pdf
+from .quant_scenarios import (
+    MAX_QUANT_SCENARIOS_PER_KEY,
+    QuantScenarioStore,
+    quant_scenario_public,
+)
 from .report_export import embed_card_html, research_csv, research_pdf
 from .reports.comparative_renderer import render_html, render_markdown
 from .scenarios import MAX_SCENARIOS_PER_KEY, ScenarioStore, scenario_public
@@ -399,10 +405,12 @@ def create_app(
     scenario_store: ScenarioStore | None = None,
     watchlist_store: WatchlistStore | None = None,
     crash_recorder: CrashRecorder | None = None,
+    quant_scenario_store: QuantScenarioStore | None = None,
 ) -> FastAPI:
     """Build the Research Analyst FastAPI application: CORS and gzip middleware, security headers,
     and all API routes wired to the given (or default) orchestrator, rate limiter, key store,
-    metering, grant, telemetry, scenario, watchlist, and crash-recorder stores."""
+    metering, grant, telemetry, scenario, watchlist, and crash-recorder and quant-scenario
+    stores."""
     app = FastAPI(
         title="Research Analyst",
         description="Institutional-grade equity and ETF research agent.",
@@ -534,6 +542,16 @@ def create_app(
         )
         return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
+    if quant_scenario_store is None and key_store is not None:
+        # Saved quant scenarios need key identity, exactly like
+        # scenarios; without a key store the feature stays dormant (503).
+        quant_scenarios_path = settings.billing.quant_scenarios_file
+        if not quant_scenarios_path and settings.billing.api_keys_file:
+            quant_scenarios_path = str(
+                Path(settings.billing.api_keys_file).parent / "quant_scenarios.json"
+            )
+        quant_scenario_store = QuantScenarioStore(path=quant_scenarios_path or None)
+    app.state.quant_scenario_store = quant_scenario_store
     app.state.watchlist_store = watchlist_store
     app.state.key_store = key_store
     app.state.grant_store = grant_store
@@ -1408,6 +1426,288 @@ def create_app(
         api_response = await _serve_quant(ticker, discount_rate, scenarios, wacc_inputs)
         _meter(request, "quant")
         return api_response
+
+    # ================================================================
+    # Quant Lab (Wave 4: F1 presets + saved scenarios, F2 export +
+    # shareable assumption link, F3 per-input citations)
+    # ================================================================
+    # The lab surfaces ride the SAME compute path as /api/research/quant
+    # (_serve_quant) and the same gates. api_models.py is not extended
+    # here: the chart-layer PR owns that file this cycle, so the lab's
+    # non-payload surfaces (presets, citations, saved scenarios) answer
+    # as JSONResponse dicts — the scenarios/watchlist precedent — and a
+    # regression test asserts no key the lab emits is dropped on the wire.
+
+    def _quant_lab_gate(request: Request) -> None:
+        """Rate-limit + API-key gate shared by the Wave 4 quant-lab routes.
+
+        Identical semantics to /api/research/quant.
+        """
+        client_ip = request.client.host if request.client else "unknown"
+        if not rate_limiter.allow(client_ip):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded.")
+        _require_api_key(request)
+        _api_access_gate(request)
+
+    def _require_quant_scenario_store(request: Request) -> QuantScenarioStore:
+        store = request.app.state.quant_scenario_store
+        if store is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Saved quant scenarios are not configured (no API key store).",
+            )
+        return cast("QuantScenarioStore", store)
+
+    def _citations_for(
+        assumption_set: Any, payload: QuantAPIResponse
+    ) -> list[dict[str, Any]]:
+        """Build the F3 citation rows for an assumption set.
+
+        Rows are built against a served payload's declared statement
+        source and latest period.
+        """
+        from .quant_engine.lab import assumption_citations
+
+        return assumption_citations(
+            assumption_set,
+            statements_source=payload.statements_source,
+            latest_period=payload.periods[-1] if payload.periods else None,
+            generated_at=payload.generated_at.isoformat(),
+        )
+
+    @app.get("/api/research/quant/presets")
+    async def get_quant_presets(request: Request) -> JSONResponse:
+        """The bull/base/bear assumption templates (F1): documented
+        conventions — discount-rate deltas vs the caller's anchor,
+        terminal growth, and expected-value scenario probabilities."""
+        _quant_lab_gate(request)
+        from .quant_engine.lab import list_presets
+
+        return JSONResponse({"presets": list_presets()})
+
+    @app.post("/api/quant/scenarios", status_code=201)
+    async def create_quant_scenario(body: dict[str, Any], request: Request) -> JSONResponse:
+        """Save a named Quant Lab assumption set under the caller's key (F1).
+
+        Body is either {"name", "preset", "ticker", "anchor_discount_rate",
+        "scenario_values": [{"label", "value"}]} — built from a preset
+        template — or {"name", "assumption_set": {...}} with an explicit
+        assumption set. The response carries the saved scenario, its
+        shareable assumption link, and any inputs the build had to name
+        missing (an unanchored discount rate, an unmatched scenario label).
+        """
+        from .quant_engine.lab import AssumptionSet, build_assumption_set
+
+        store = _require_quant_scenario_store(request)
+        record = _require_key_record(request)
+        name = str(body.get("name", "")).strip()
+        if not (1 <= len(name) <= 80):
+            raise HTTPException(status_code=400, detail="name must be 1-80 characters.")
+        missing: list[str] = []
+        try:
+            if body.get("preset"):
+                raw_values = body.get("scenario_values") or []
+                pairs = [
+                    (str(v.get("label", "")), v.get("value")) for v in raw_values
+                ]
+                assumption_set, missing = build_assumption_set(
+                    str(body["preset"]),
+                    ticker=str(body.get("ticker", "")),
+                    anchor_discount_rate=body.get("anchor_discount_rate"),
+                    scenario_values=pairs,
+                )
+            else:
+                assumption_set = AssumptionSet.from_dict(body.get("assumption_set") or {})
+        except (ValueError, TypeError, AttributeError) as e:
+            raise HTTPException(status_code=400, detail=f"Invalid assumption set: {e}") from e
+        if not assumption_set.ticker:
+            raise HTTPException(status_code=400, detail="ticker is required.")
+        scenario = store.create(
+            key_id=record.key_id, name=name, assumption_set=assumption_set
+        )
+        if scenario is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Quant scenario limit reached ({MAX_QUANT_SCENARIOS_PER_KEY} per key).",
+            )
+        public = quant_scenario_public(scenario)
+        public["missing_inputs"] = missing
+        return JSONResponse(public, status_code=201)
+
+    @app.get("/api/quant/scenarios")
+    async def list_quant_scenarios(request: Request) -> JSONResponse:
+        """The caller's saved quant scenarios — never anyone else's."""
+        store = _require_quant_scenario_store(request)
+        record = _require_key_record(request)
+        return JSONResponse(
+            {"scenarios": [quant_scenario_public(s) for s in store.list_for_key(record.key_id)]}
+        )
+
+    @app.delete("/api/quant/scenarios/{scenario_id}")
+    async def delete_quant_scenario(scenario_id: str, request: Request) -> JSONResponse:
+        """Delete the caller's own quant scenario. Foreign and missing
+        ids are the same 404 (no existence leak across keys)."""
+        store = _require_quant_scenario_store(request)
+        record = _require_key_record(request)
+        if not store.delete(scenario_id, record.key_id):
+            raise HTTPException(status_code=404, detail="Quant scenario not found.")
+        return JSONResponse({"deleted": True, "scenario_id": scenario_id})
+
+    @app.get("/api/research/quant/share", response_model=QuantAPIResponse)
+    async def get_quant_share(
+        request: Request,
+        a: str = Query(..., min_length=1, max_length=8192),
+    ) -> QuantAPIResponse:
+        """Replay a shareable assumption link (F2). The token encodes the
+        assumption set ONLY — no statement or market data — and the study
+        is recomputed from live statements, so opening the link
+        reproduces the same computed outputs for the same statements."""
+        _quant_lab_gate(request)
+        from .quant_engine.lab import assumption_set_to_params, decode_assumption_link
+
+        try:
+            assumption_set = decode_assumption_link(a)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid assumption link: {e}") from e
+        params = assumption_set_to_params(assumption_set)
+        api_response = await _serve_quant(
+            assumption_set.ticker, params["discount_rate"], params["scenarios"]
+        )
+        _meter(request, "quant")
+        return api_response
+
+    @app.get("/api/research/quant/citations")
+    async def get_quant_citations(
+        request: Request,
+        ticker: str = Query(..., min_length=1, max_length=20),
+        discount_rate: float | None = Query(default=None),
+        preset: str | None = Query(default=None),
+        a: str | None = Query(default=None),
+    ) -> JSONResponse:
+        """Per-input source citations for the assumption panel (F3):
+        every assumption input with its source and as-of. The set comes
+        from the share token when given, else from the preset template
+        (anchored on discount_rate), else the caller's raw inputs."""
+        _quant_lab_gate(request)
+        from .quant_engine.lab import (
+            AssumptionSet,
+            build_assumption_set,
+            decode_assumption_link,
+        )
+
+        missing: list[str] = []
+        try:
+            if a:
+                assumption_set = decode_assumption_link(a)
+                ticker = assumption_set.ticker
+            elif preset:
+                assumption_set, missing = build_assumption_set(
+                    preset,
+                    ticker=ticker,
+                    anchor_discount_rate=discount_rate,
+                    scenario_values=[],
+                )
+            else:
+                assumption_set = AssumptionSet(
+                    ticker=ticker.upper().strip(),
+                    preset=None,
+                    discount_rate=discount_rate,
+                    terminal_growth=None,
+                    scenarios=[],
+                )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid assumption input: {e}") from e
+        payload = await _serve_quant(ticker, discount_rate, None)
+        _meter(request, "quant")
+        return JSONResponse(
+            {
+                "ticker": payload.ticker,
+                "citations": _citations_for(assumption_set, payload),
+                "missing_inputs": missing,
+            }
+        )
+
+    @app.get("/api/research/quant/export")
+    async def get_quant_export(
+        request: Request,
+        ticker: str = Query(..., min_length=1, max_length=20),
+        format: str = Query(default="csv"),
+        discount_rate: float | None = Query(default=None),
+        scenarios: str | None = Query(default=None),
+        a: str | None = Query(default=None),
+    ) -> Response:
+        """Export the quant analysis (F2): format=csv gives the computed
+        series (per-period DuPont rows and every computed scalar, with
+        citations); format=pdf gives the printable quant report. The
+        share token, when given, supplies the assumptions. Exports carry
+        the computed analysis only — never underlying source data."""
+        _quant_lab_gate(request)
+        from .quant_engine.lab import (
+            AssumptionSet,
+            ScenarioValue,
+            assumption_set_to_params,
+            decode_assumption_link,
+        )
+
+        if a:
+            try:
+                assumption_set = decode_assumption_link(a)
+            except ValueError as e:
+                raise HTTPException(
+                    status_code=400, detail=f"Invalid assumption link: {e}"
+                ) from e
+            params = assumption_set_to_params(assumption_set)
+            ticker = assumption_set.ticker
+            discount_rate = params["discount_rate"]
+            scenarios = params["scenarios"]
+        else:
+            parsed_scenarios: list[ScenarioValue] = []
+            if scenarios:
+                try:
+                    import json as _json
+
+                    for entry in _json.loads(scenarios):
+                        parsed_scenarios.append(
+                            ScenarioValue(
+                                label=str(entry.get("label", "")),
+                                value=entry.get("value"),
+                                probability=entry.get("probability"),
+                            )
+                        )
+                except Exception as e:
+                    raise HTTPException(
+                        status_code=400, detail=f"Invalid scenarios JSON: {e}"
+                    ) from e
+            assumption_set = AssumptionSet(
+                ticker=ticker.upper().strip(),
+                preset=None,
+                discount_rate=discount_rate,
+                terminal_growth=None,
+                scenarios=parsed_scenarios,
+            )
+        payload = await _serve_quant(ticker, discount_rate, scenarios)
+        _meter(request, "quant")
+        citations = _citations_for(assumption_set, payload)
+        clean = payload.ticker
+        if format == "csv":
+            return Response(
+                content=quant_csv(payload, citations),
+                media_type="text/csv",
+                headers={
+                    "Content-Disposition": f'attachment; filename="quant-{clean}.csv"'
+                },
+            )
+        if format == "pdf":
+            return Response(
+                content=quant_pdf(payload, citations),
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": f'attachment; filename="quant-{clean}.pdf"'
+                },
+            )
+        raise HTTPException(
+            status_code=400, detail="format must be 'csv' or 'pdf'."
+        )
 
     # ================================================================
     # MCP surface — streamable HTTP (JSON-RPC 2.0) at POST /mcp

@@ -240,6 +240,10 @@ class BillingConfig(BaseSettings):
     # by default ("watchlists.json"); overridable for tests/ops.
     watchlists_file: str = ""
 
+    # Saved Quant Lab scenarios (Wave 4 / F1) persist next to the key
+    # file by default ("quant_scenarios.json"); overridable for tests/ops.
+    quant_scenarios_file: str = ""
+
     # White-label branding hooks (evidence is never altered — chrome only).
     white_label_org_name: str = ""
     white_label_prepared_on_url: str = ""
