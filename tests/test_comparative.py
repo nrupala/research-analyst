@@ -166,12 +166,14 @@ class FakeOrchestrator:
     """Stand-in for ResearchOrchestrator: canned responses, raises for invalids."""
 
     def __init__(self, responses: dict[str, ResearchResponse], invalid: set[str] | None = None):
-        """Create a fake orchestrator serving canned responses per ticker, with an optional set of tickers that must fail resolution."""
+        """Create a fake orchestrator serving canned responses per ticker, with an optional set of
+        tickers that must fail resolution."""
         self._responses = responses
         self._invalid = invalid or set()
 
     async def run(self, request: ResearchRequest) -> ResearchResponse:
-        """Fake orchestrator run: return the canned response for the request's ticker, raising a resolution error for invalid or unknown tickers."""
+        """Fake orchestrator run: return the canned response for the request's ticker, raising a
+        resolution error for invalid or unknown tickers."""
         ticker = request.ticker
         if ticker in self._invalid or ticker not in self._responses:
             raise ValueError(f"Cannot resolve ticker '{ticker}'.")
@@ -193,7 +195,8 @@ _ADVICE_WORDS = ["buy", "sell", "hold", "strong buy", "overweight", "underweight
 
 
 def _assert_no_advice(text: str) -> None:
-    """Assert a rendered report contains no advice language: the only buy/sell mentions allowed are the explicit not-advice disclaimers, and no strong-buy or over/underweight phrasing appears."""
+    """Assert a rendered report contains no advice language: the only buy/sell mentions allowed are
+    the explicit not-advice disclaimers, and no strong-buy or over/underweight phrasing appears."""
     lowered = text.lower()
     # The only permitted occurrences are the explicit disclaimers that say the
     # tool is NOT giving buy/sell/hold advice.
@@ -209,7 +212,8 @@ def _assert_no_advice(text: str) -> None:
 
 class TestRankMetric:
     def test_higher_is_better_ordering(self) -> None:
-        """Verify higher-is-better ranking: best value ranks 1 and wins with normalized and percentile 100, worst normalizes to 0."""
+        """Verify higher-is-better ranking: best value ranks 1 and wins with normalized and
+        percentile 100, worst normalizes to 0."""
         result = rank_metric({"A": 0.30, "B": 0.10, "C": 0.20}, higher_is_better=True)
         assert result["A"].rank == 1 and result["A"].is_winner
         assert result["B"].rank == 3 and not result["B"].is_winner
@@ -223,7 +227,8 @@ class TestRankMetric:
 
     def test_lower_is_better_ordering(self) -> None:
         # e.g. risk score or payout ratio — lower wins
-        """Verify lower-is-better ranking: the smallest value ranks 1 and wins, the largest normalizes to 0."""
+        """Verify lower-is-better ranking: the smallest value ranks 1 and wins, the largest
+        normalizes to 0."""
         result = rank_metric({"A": 8.0, "B": 2.0, "C": 5.0}, higher_is_better=False)
         assert result["B"].rank == 1 and result["B"].is_winner
         assert result["B"].normalized == 100.0
@@ -241,7 +246,8 @@ class TestRankMetric:
         assert result["A"].percentile == 100.0
 
     def test_missing_values_skipped(self) -> None:
-        """Verify a missing metric value gets no rank or win and does not disturb the ranking of the present values."""
+        """Verify a missing metric value gets no rank or win and does not disturb the ranking of the
+        present values."""
         result = rank_metric({"A": 0.2, "B": None, "C": 0.1}, higher_is_better=True)
         assert result["B"].value is None
         assert result["B"].rank is None
@@ -259,7 +265,8 @@ class TestRankMetric:
         assert result["A"].is_winner
 
     def test_all_equal_undifferentiated(self) -> None:
-        """Verify identical values both normalize to 100 and share the win (no differentiation to invent)."""
+        """Verify identical values both normalize to 100 and share the win (no differentiation to
+        invent)."""
         result = rank_metric({"A": 3.0, "B": 3.0}, higher_is_better=True)
         assert result["A"].normalized == 100.0 and result["B"].normalized == 100.0
         assert result["A"].is_winner and result["B"].is_winner
@@ -277,7 +284,9 @@ class TestRankMetric:
 
 class TestBuildComparativeReport:
     def test_alignment_and_winners(self) -> None:
-        """Verify a comparative report aligns metrics into the named dimensions, picks the right winner per metric (higher ROIC and yield win, lower risk wins), scores every ticker, and documents deferred dimensions."""
+        """Verify a comparative report aligns metrics into the named dimensions, picks the right
+        winner per metric (higher ROIC and yield win, lower risk wins), scores every ticker, and
+        documents deferred dimensions."""
         responses = [
             make_response("AAA", roic=0.20, div_yield=0.01, risk_score=3.0),
             make_response("BBB", roic=0.10, div_yield=0.04, risk_score=6.0),
@@ -310,7 +319,8 @@ class TestBuildComparativeReport:
         assert report.deferred_dimensions  # technical/macro documented as deferred
 
     def test_current_price_is_not_ranked(self) -> None:
-        """Verify current price is carried as a non-rankable metric with no winners (price level is not a quality ranking)."""
+        """Verify current price is carried as a non-rankable metric with no winners (price level is
+        not a quality ranking)."""
         report = build_comparative_report(
             [make_response("AAA", current_price=50.0), make_response("BBB", current_price=500.0)]
         )
@@ -328,7 +338,8 @@ class TestBuildComparativeReport:
 @requires_fastapi
 class TestCompareEndpoint:
     def test_two_tickers(self) -> None:
-        """Verify a two-ticker comparison returns both tickers, per-ticker reports, a scorecard, and a disclaimer-bearing markdown with no advice language."""
+        """Verify a two-ticker comparison returns both tickers, per-ticker reports, a scorecard, and
+        a disclaimer-bearing markdown with no advice language."""
         client = build_client({"KO": make_response("KO"), "PEP": make_response("PEP")})
         resp = client.post("/api/compare", json={"tickers": ["KO", "PEP"]})
         assert resp.status_code == 200, resp.text
@@ -352,7 +363,8 @@ class TestCompareEndpoint:
         assert not data["report"]["errors"]
 
     def test_invalid_ticker_in_set_is_graceful(self) -> None:
-        """Verify an unresolvable ticker in the set is skipped and recorded as a per-ticker error while the valid names are still fully ranked."""
+        """Verify an unresolvable ticker in the set is skipped and recorded as a per-ticker error
+        while the valid names are still fully ranked."""
         client = build_client(
             {"KO": make_response("KO"), "PEP": make_response("PEP")},
             invalid={"ZZZZ"},
@@ -368,7 +380,8 @@ class TestCompareEndpoint:
         assert len(data["report"]["scorecard"]) == 2
 
     def test_non_dividend_name_in_set(self) -> None:
-        """Verify a non-dividend payer in the set has a null yield, the payer wins the yield metric, and both names are still scored on other dimensions."""
+        """Verify a non-dividend payer in the set has a null yield, the payer wins the yield metric,
+        and both names are still scored on other dimensions."""
         client = build_client(
             {
                 "KO": make_response("KO", pays_dividend=True, div_yield=0.03),
@@ -424,7 +437,8 @@ class TestCompareEndpoint:
 
 class TestComparativeRenderer:
     def _report(self):
-        """Build the standard two-ticker comparative report fixture (KO vs PEP with ROIC, yield, and risk values)."""
+        """Build the standard two-ticker comparative report fixture (KO vs PEP with ROIC, yield, and
+        risk values)."""
         return build_comparative_report(
             [
                 make_response("KO", roic=0.18, div_yield=0.03, risk_score=3.0),
@@ -433,7 +447,8 @@ class TestComparativeRenderer:
         )
 
     def test_markdown_has_core_sections(self) -> None:
-        """Verify the comparative markdown carries the title, scorecard, provenance section, disclaimer, and compliance line for both tickers, with no advice language."""
+        """Verify the comparative markdown carries the title, scorecard, provenance section,
+        disclaimer, and compliance line for both tickers, with no advice language."""
         md = render_markdown(self._report())
         assert "# Comparative Research Report" in md
         assert "## Scorecard" in md
@@ -444,7 +459,8 @@ class TestComparativeRenderer:
         _assert_no_advice(md)
 
     def test_html_is_self_contained(self) -> None:
-        """Verify the comparative HTML is a complete self-contained document: inline styles, no external assets, disclaimer, compliance line, and prepared-on footer."""
+        """Verify the comparative HTML is a complete self-contained document: inline styles, no
+        external assets, disclaimer, compliance line, and prepared-on footer."""
         html_doc = render_html(self._report())
         assert html_doc.startswith("<!DOCTYPE html>")
         assert "<html" in html_doc and "</html>" in html_doc
@@ -458,7 +474,8 @@ class TestComparativeRenderer:
         _assert_no_advice(html_doc)
 
     def test_html_escapes_content(self) -> None:
-        """Verify company names containing markup are HTML-escaped in the rendered document (no raw script tag survives)."""
+        """Verify company names containing markup are HTML-escaped in the rendered document (no raw
+        script tag survives)."""
         report = build_comparative_report(
             [
                 make_response("KO", company="Coca-Cola <script>"),
@@ -472,7 +489,8 @@ class TestComparativeRenderer:
     def test_source_records_carried_and_enumerated(self) -> None:
         # Issue #74: every named source appears in the comparative report with
         # its reference link — not just a bare label list.
-        """Verify per-ticker source records are carried into the report and enumerated with their links in both markdown and HTML."""
+        """Verify per-ticker source records are carried into the report and enumerated with their
+        links in both markdown and HTML."""
         from research_analyst.models import SourceRecord
 
         ko = make_response("KO")

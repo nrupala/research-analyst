@@ -32,7 +32,8 @@ from .series import Series
 
 
 def _defined_value(v: float | None) -> bool:
-    """Return True when a value is present and finite — the guard every quant computation applies before using an input."""
+    """Return True when a value is present and finite — the guard every quant computation applies
+    before using an input."""
     return v is not None and math.isfinite(v)
 
 

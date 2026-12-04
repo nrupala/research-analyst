@@ -33,7 +33,8 @@ from research_analyst.disclaimer import DISCLAIMER_FULL, DISCLAIMER_SHORT, DISCL
 
 
 def test_context_block_known_metric():
-    """Verify a known metric's context block renders as markdown (never HTML) with the why-it-matters and what-it-indicates sections."""
+    """Verify a known metric's context block renders as markdown (never HTML) with the
+    why-it-matters and what-it-indicates sections."""
     block = education.context_block("pe_ratio")
     assert "Why this metric matters" in block
     assert "What it can indicate" in block
@@ -53,7 +54,8 @@ def test_context_block_with_value_label():
 
 
 def test_metric_context_covers_key_metrics():
-    """Verify metric context exists for every key metric the reports use (valuation, leverage, profitability, cash flow, income, fund, and beta metrics)."""
+    """Verify metric context exists for every key metric the reports use (valuation, leverage,
+    profitability, cash flow, income, fund, and beta metrics)."""
     for metric in ("pe_ratio", "peg_ratio", "debt_to_equity", "roe",
                    "gross_margin", "operating_margin", "net_margin",
                    "free_cash_flow", "current_yield", "payout_ratio",
@@ -81,7 +83,8 @@ def test_educational_note_present():
 
 
 def test_disclaimer_v2_educational_framing():
-    """Verify disclaimer version 2 carries the educational framing in both short and full texts, including the non-affiliation line."""
+    """Verify disclaimer version 2 carries the educational framing in both short and full texts,
+    including the non-affiliation line."""
     assert DISCLAIMER_VERSION == "2"
     assert "educational" in DISCLAIMER_SHORT.lower()
     assert "educational" in DISCLAIMER_FULL.lower()

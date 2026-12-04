@@ -113,5 +113,6 @@ def _pct(v: float | None) -> str:
 
 
 def _x(v: float | None, digits: int = 1) -> str:
-    """Format a multiple with an x suffix at the given precision for lens output, or n/a when missing."""
+    """Format a multiple with an x suffix at the given precision for lens output, or n/a when
+    missing."""
     return "n/a" if v is None else f"{v:.{digits}f}x"

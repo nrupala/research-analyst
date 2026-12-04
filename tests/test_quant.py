@@ -77,7 +77,8 @@ def test_spread_bps():
 def test_fmt_bps_guards_100x_error():
     # The historical bug: spread * 100 labelled "bps" printed "2 bps"
     # for a 200bp spread. The centralized formatter must print 200 bps.
-    """Regression test for the historical 100x labelling bug: the centralized bps formatter prints 200 bps for a 0.02 spread, never 2 bps."""
+    """Regression test for the historical 100x labelling bug: the centralized bps formatter prints
+    200 bps for a 0.02 spread, never 2 bps."""
     assert fmt_bps(0.02) == "200 bps"
     assert fmt_bps(0.0025) == "25 bps"
     assert fmt_bps(-0.01) == "-100 bps"

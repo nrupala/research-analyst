@@ -103,7 +103,8 @@ def _points(payload: list[Any], vector_id: int) -> list[tuple[date, float]]:
 
 
 def _year_ago(day: date) -> date:
-    """Return the same calendar date one year earlier, mapping Feb 29 to Feb 28 in non-leap years."""
+    """Return the same calendar date one year earlier, mapping Feb 29 to Feb 28 in non-leap years.
+    """
     try:
         return day.replace(year=day.year - 1)
     except ValueError:  # Feb 29 -> Feb 28
@@ -151,7 +152,8 @@ class StatCanProvider:
     """Async facade over the Statistics Canada WDS (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
-        """Create a Statistics Canada provider rooted at the given base URL or the configured StatCan endpoint."""
+        """Create a Statistics Canada provider rooted at the given base URL or the configured
+        StatCan endpoint."""
         self._base_url = (base_url or settings.market.statcan_base_url).rstrip("/")
 
     async def get_latest_macro(self) -> StatCanMacro | None:

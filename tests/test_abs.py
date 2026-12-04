@@ -52,7 +52,8 @@ def test_parse_unemployment_takes_newest_month():
 
 
 def test_parse_skips_junk_and_empty():
-    """Verify SDMX CSV parsing skips junk periods and empty values, and returns None for empty or header-only input."""
+    """Verify SDMX CSV parsing skips junk periods and empty values, and returns None for empty or
+    header-only input."""
     text = (
         "TIME_PERIOD,OBS_VALUE\n"
         "not-a-period,5.0\n"
@@ -65,7 +66,8 @@ def test_parse_skips_junk_and_empty():
 
 
 def _fake_fetch_factory(fail_flow: str | None = None):
-    """Build a fake ABS CSV fetcher serving the CPI or labour-force fixture per dataflow, optionally failing one named dataflow."""
+    """Build a fake ABS CSV fetcher serving the CPI or labour-force fixture per dataflow, optionally
+    failing one named dataflow."""
     def fake_fetch(base_url, dataflow, key, start_period):
         if dataflow == fail_flow:
             raise OSError("boom")
@@ -75,7 +77,8 @@ def _fake_fetch_factory(fail_flow: str | None = None):
 
 
 async def _macro(monkeypatch, fail_flow=None):
-    """Run the ABS provider against the fake fetcher (optionally with one dead dataflow) and return its macro result."""
+    """Run the ABS provider against the fake fetcher (optionally with one dead dataflow) and return
+    its macro result."""
     monkeypatch.setattr(
         abs_module, "_fetch_csv", _fake_fetch_factory(fail_flow)
     )
@@ -83,7 +86,8 @@ async def _macro(monkeypatch, fail_flow=None):
 
 
 def test_provider_assembles_both_series(monkeypatch):
-    """Verify the ABS provider assembles CPI and unemployment into one macro result with their as-of dates."""
+    """Verify the ABS provider assembles CPI and unemployment into one macro result with their as-of
+    dates."""
     macro = asyncio.run(_macro(monkeypatch))
     assert macro is not None
     assert macro.cpi_yoy_pct == 3.9
@@ -119,7 +123,8 @@ from research_analyst.providers import market_data as market_data_module  # noqa
 
 
 def test_population_fills_abs_as_fractions(monkeypatch):
-    """Verify first-source population fills the snapshot's ABS fields as fractions with dates and the ABS provenance name."""
+    """Verify first-source population fills the snapshot's ABS fields as fractions with dates and
+    the ABS provenance name."""
     monkeypatch.setattr(
         abs_module, "_fetch_csv", _fake_fetch_factory()
     )

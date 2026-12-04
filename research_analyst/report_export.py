@@ -57,7 +57,8 @@ NA = "Not available"
 def _num(value: float | None) -> str:
     # No thousands grouping: a CSV is data, and "1,196.00" imports as
     # text in several spreadsheet tools; "1196.00" imports as a number.
-    """Format a number for CSV export with two decimals and no thousands grouping, so spreadsheet tools import it as a number; NA when missing."""
+    """Format a number for CSV export with two decimals and no thousands grouping, so spreadsheet
+    tools import it as a number; NA when missing."""
     return NA if value is None else f"{value:.2f}"
 
 
@@ -154,7 +155,8 @@ _PDF_CHAR_MAP = {"\u20b9": "Rs. ", "\u2192": "->", "\u2713": "v", "\u2717": "x"}
 
 
 def _pdf_text(text: str) -> str:
-    """Map special characters to their cp1252-safe replacements and round-trip the text through cp1252 so it can be embedded in a PDF."""
+    """Map special characters to their cp1252-safe replacements and round-trip the text through
+    cp1252 so it can be embedded in a PDF."""
     for src, dst in _PDF_CHAR_MAP.items():
         text = text.replace(src, dst)
     return text.encode("cp1252", errors="replace").decode("cp1252")

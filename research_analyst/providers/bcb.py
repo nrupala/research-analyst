@@ -149,7 +149,8 @@ class BcbProvider:
     """Async facade over the BCB SGS API (keyless)."""
 
     def __init__(self, base_url: str | None = None) -> None:
-        """Create a Banco Central do Brasil provider rooted at the given base URL or the configured BCB endpoint."""
+        """Create a Banco Central do Brasil provider rooted at the given base URL or the configured
+        BCB endpoint."""
         self._base_url = (base_url or settings.market.bcb_base_url).rstrip("/")
 
     async def get_latest_macro(self) -> BcbMacro | None:

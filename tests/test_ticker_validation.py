@@ -68,7 +68,8 @@ from research_analyst.server import create_app
     ],
 )
 def test_valid_tickers_accepted(ticker):
-    """Verify the parametrized valid ticker shapes pass sanitization unchanged, with lowercase input normalized to upper."""
+    """Verify the parametrized valid ticker shapes pass sanitization unchanged, with lowercase input
+    normalized to upper."""
     assert _sanitize_ticker(ticker) == ticker
     assert _sanitize_ticker(ticker.lower()) == ticker  # case-normalized
 
@@ -190,7 +191,8 @@ def test_research_endpoint_serves_long_india_ticker():
 
 
 def test_research_endpoint_rejects_overlong_ticker_cleanly():
-    """Verify an over-long ticker is rejected at the API layer with 422 (not a 500) and never reaches the orchestrator."""
+    """Verify an over-long ticker is rejected at the API layer with 422 (not a 500) and never
+    reaches the orchestrator."""
     orch = _EchoOrchestrator()
     client = TestClient(create_app(orchestrator=orch), raise_server_exceptions=False)
     resp = client.post("/api/research", json={"ticker": "A" * 21})

@@ -64,7 +64,8 @@ _EXPLICIT_YEARS = 5
 
 
 def _fmt(value: float | None, *, pct: bool = False, digits: int = 2) -> str:
-    """Format a quant value for display at the given precision, optionally as a percentage; n/a for missing or non-finite values."""
+    """Format a quant value for display at the given precision, optionally as a percentage; n/a for
+    missing or non-finite values."""
     if value is None or not math.isfinite(value):
         return "n/a"
     v = value * 100 if pct else value
@@ -72,7 +73,8 @@ def _fmt(value: float | None, *, pct: bool = False, digits: int = 2) -> str:
 
 
 def _period_range(series: StatementSeries) -> str:
-    """Describe a statement series' span as first–last period (or the single period, or 'no periods' when empty)."""
+    """Describe a statement series' span as first–last period (or the single period, or 'no periods'
+    when empty)."""
     if not series.periods:
         return "no periods"
     first = series.periods[0].period

@@ -79,7 +79,8 @@ def _profile(**kw) -> CompanyProfile:
 
 
 def _prices(**kw) -> PriceSeries:
-    """Build a PriceSeries fixture for TEST with no bars and a $100 current price, overridable per test."""
+    """Build a PriceSeries fixture for TEST with no bars and a $100 current price, overridable per
+    test."""
     base = dict(
         ticker="TEST", data=[],
         period_start=date(2025, 9, 24), period_end=date(2026, 9, 24),
@@ -90,7 +91,8 @@ def _prices(**kw) -> PriceSeries:
 
 
 def _stmt(**kw) -> FinancialStatement:
-    """Build a FinancialStatement fixture for FY2025 ($1B revenue, $100M net income, $2 EPS), overridable per test."""
+    """Build a FinancialStatement fixture for FY2025 ($1B revenue, $100M net income, $2 EPS),
+    overridable per test."""
     base = dict(
         period="FY2025", period_end_date=date(2025, 12, 31), is_annual=True,
         revenue=Decimal("1000000000"), net_income=Decimal("100000000"),
@@ -102,7 +104,8 @@ def _stmt(**kw) -> FinancialStatement:
 
 
 def _report(**kw) -> ReportOutput:
-    """Build a comprehensive ReportOutput fixture for TEST with no sections, overridable per test."""
+    """Build a comprehensive ReportOutput fixture for TEST with no sections, overridable per test.
+    """
     base = dict(
         report_type=ReportType.COMPREHENSIVE,
         ticker="TEST",
@@ -115,7 +118,8 @@ def _report(**kw) -> ReportOutput:
 
 
 def _metadata(**kw) -> ResearchMetadata:
-    """Build a ResearchMetadata fixture with a yfinance source label and a previous-close as-of string, overridable per test."""
+    """Build a ResearchMetadata fixture with a yfinance source label and a previous-close as-of
+    string, overridable per test."""
     base = dict(
         data_sources=["yfinance (price data)"],
         data_as_of="2026-09-24 (previous close)",
@@ -129,7 +133,8 @@ def _metadata(**kw) -> ResearchMetadata:
 # ---------------------------------------------------------------------------
 
 def test_freshness_header_shows_contract():
-    """Verify the rendered report header shows the data-as-of value, the previous-close delay disclosure, and the freshness state."""
+    """Verify the rendered report header shows the data-as-of value, the previous-close delay
+    disclosure, and the freshness state."""
     md = _report().to_markdown(metadata=_metadata())
     assert "Data as of:" in md
     assert "2026-09-24 (previous close)" in md
@@ -138,7 +143,8 @@ def test_freshness_header_shows_contract():
 
 
 def test_stale_warning_is_visible():
-    """Verify a stale SLA state renders the stale-data warning banner with its message in the report."""
+    """Verify a stale SLA state renders the stale-data warning banner with its message in the
+    report."""
     m = _metadata(sla_state="stale", stale_warning="Price data is 6 days old.")
     md = _report().to_markdown(metadata=m)
     assert "STALE DATA WARNING" in md
@@ -146,13 +152,15 @@ def test_stale_warning_is_visible():
 
 
 def test_no_metadata_keeps_legacy_body():
-    """Verify a report rendered without metadata omits the freshness section, keeping the legacy body."""
+    """Verify a report rendered without metadata omits the freshness section, keeping the legacy
+    body."""
     md = _report().to_markdown()
     assert "Data Freshness" not in md  # backward compatible
 
 
 def test_stamp_cache_hit_marks_fresh():
-    """Verify stamping a just-generated cached response marks it fresh, sets the cached-at time, and banners the served markdown as cached."""
+    """Verify stamping a just-generated cached response marks it fresh, sets the cached-at time, and
+    banners the served markdown as cached."""
     resp = ResearchAPIResponse(
         request_id="r1", ticker="TEST", company_name="Test Corp",
         security_type="equity", reports=[_report()], metadata=_metadata(),
@@ -166,7 +174,8 @@ def test_stamp_cache_hit_marks_fresh():
 
 
 def test_stamp_cache_hit_old_entry_goes_stale():
-    """Verify stamping a three-day-old cached response marks it stale with a warning and the stale banner in the markdown."""
+    """Verify stamping a three-day-old cached response marks it stale with a warning and the stale
+    banner in the markdown."""
     resp = ResearchAPIResponse(
         request_id="r1", ticker="TEST", company_name="Test Corp",
         security_type="equity", reports=[_report()], metadata=_metadata(),
@@ -180,7 +189,8 @@ def test_stamp_cache_hit_old_entry_goes_stale():
 
 
 def test_original_response_not_mutated_by_stamp():
-    """Verify cache stamping deep-copies: the original response's metadata still shows no cache hit after stamping."""
+    """Verify cache stamping deep-copies: the original response's metadata still shows no cache hit
+    after stamping."""
     resp = ResearchAPIResponse(
         request_id="r1", ticker="TEST", company_name="Test Corp",
         security_type="equity", reports=[_report()], metadata=_metadata(),
@@ -195,7 +205,8 @@ def test_eod_cache_expiry_boundaries():
     # market close (16:00 ET) after generation, TTL permitting.
     # October 2026: ET is EDT (UTC-4), so 16:00 ET = 20:00 UTC.
     # Generated Monday 10:00 ET -> expires at Monday's close.
-    """Verify the end-of-day cache expiry: servable until the next 16:00 ET close after generation (weekends skipped, exactly-at-close rolls forward), with the TTL as an outer cap."""
+    """Verify the end-of-day cache expiry: servable until the next 16:00 ET close after generation
+    (weekends skipped, exactly-at-close rolls forward), with the TTL as an outer cap."""
     mon_10et = datetime(2026, 10, 12, 14, 0, tzinfo=UTC)
     assert _eod_cache_expiry(mon_10et, 7 * 86400) == datetime(2026, 10, 12, 20, 0, tzinfo=UTC)
     # Generated Monday 17:00 ET (after the close) -> Tuesday's close.
@@ -216,7 +227,8 @@ def test_eod_cache_expiry_boundaries():
 # ---------------------------------------------------------------------------
 
 def test_peer_map_hash_is_deterministic_and_versioned():
-    """Verify the peer map hash is deterministic, 16 characters, and paired with a non-empty map version."""
+    """Verify the peer map hash is deterministic, 16 characters, and paired with a non-empty map
+    version."""
     h1 = peer_map_hash()
     h2 = peer_map_hash()
     assert h1 == h2
@@ -225,7 +237,8 @@ def test_peer_map_hash_is_deterministic_and_versioned():
 
 
 def test_peer_provenance_coverage_note_flags_missing():
-    """Verify the coverage note reports the map version and hash, the resolved-of-expected count, and names the missing peer."""
+    """Verify the coverage note reports the map version and hash, the resolved-of-expected count,
+    and names the missing peer."""
     prov = PeerSetProvenance(
         map_version=PEER_MAP_VERSION,
         map_hash=peer_map_hash(),
@@ -246,7 +259,8 @@ def test_peer_provenance_coverage_note_flags_missing():
 # ---------------------------------------------------------------------------
 
 def _snapshot_inputs(**kw):
-    """Assemble the keyword inputs for building an orchestrator input snapshot over the standard fixtures."""
+    """Assemble the keyword inputs for building an orchestrator input snapshot over the standard
+    fixtures."""
     base = dict(
         ticker="TEST",
         request=ResearchRequest(ticker="TEST"),
@@ -264,7 +278,8 @@ def _snapshot_inputs(**kw):
 
 
 def test_input_snapshot_hash_is_deterministic():
-    """Verify identical inputs produce an identical 64-char input snapshot hash, with ticker and price visible in the snapshot payload."""
+    """Verify identical inputs produce an identical 64-char input snapshot hash, with ticker and
+    price visible in the snapshot payload."""
     s1 = ResearchOrchestrator._build_input_snapshot(**_snapshot_inputs())
     s2 = ResearchOrchestrator._build_input_snapshot(**_snapshot_inputs())
     assert s1.input_hash == s2.input_hash
@@ -297,7 +312,8 @@ def test_snapshot_rendered_in_markdown():
 # ---------------------------------------------------------------------------
 
 def _lens_input(**kw) -> LensInput:
-    """Build a LensInput fixture for TEST at $50 with the default statement and share count, overridable per test."""
+    """Build a LensInput fixture for TEST at $50 with the default statement and share count,
+    overridable per test."""
     defaults = dict(
         ticker="TEST", current_price=50.0, latest=_stmt(),
         shares_outstanding=50_000_000, currency="USD",
@@ -307,7 +323,8 @@ def _lens_input(**kw) -> LensInput:
 
 
 def test_lens_inputs_and_calculation_rendered():
-    """Verify a computed Graham lens result renders its inputs-and-calculation block with the raw value keys visible."""
+    """Verify a computed Graham lens result renders its inputs-and-calculation block with the raw
+    value keys visible."""
     result = graham.run(_lens_input())
     assert result.raw_values  # the lens really computed something
     md = _report(lenses=[result]).to_markdown()
@@ -316,7 +333,8 @@ def test_lens_inputs_and_calculation_rendered():
 
 
 def test_lens_missing_inputs_stay_explicit():
-    """Verify a Graham run without statements or price still renders its summary and names the missing inputs explicitly rather than a generic n/a."""
+    """Verify a Graham run without statements or price still renders its summary and names the
+    missing inputs explicitly rather than a generic n/a."""
     result = graham.run(_lens_input(latest=None, current_price=None))
     assert result.raw_values == {} or not result.signals
     md = _report(lenses=[result]).to_markdown()
@@ -349,7 +367,9 @@ def test_lens_synthesis_is_computed_from_outputs():
     # #70: the synthesis must be generated from the computed lens outputs —
     # the same lens at two different prices must synthesize differently,
     # with the valuation-anchor verdict flipping with the margin of safety.
-    """Verify the lens synthesis is computed from lens outputs: it precedes the per-lens detail, reports the actual signal counts, and its anchor verdict flips with the margin of safety between two prices."""
+    """Verify the lens synthesis is computed from lens outputs: it precedes the per-lens detail,
+    reports the actual signal counts, and its anchor verdict flips with the margin of safety
+    between two prices."""
     cheap = graham.run(_lens_input(current_price=5.0))
     pricey = graham.run(_lens_input(current_price=50.0))
     md_cheap = _report(lenses=[cheap]).to_markdown()
@@ -376,7 +396,8 @@ def test_lens_synthesis_is_computed_from_outputs():
 
 def test_lens_synthesis_names_data_gaps():
     # A lens with missing inputs must surface in the synthesis gap line.
-    """Verify the lens synthesis carries a data-gaps line naming every missing input of every gapped lens."""
+    """Verify the lens synthesis carries a data-gaps line naming every missing input of every gapped
+    lens."""
     from research_analyst.engines.lenses import run_all
     results = run_all(_lens_input())
     md = _report(lenses=results).to_markdown()
@@ -394,7 +415,8 @@ def test_lens_synthesis_names_data_gaps():
 # ---------------------------------------------------------------------------
 
 def _risk(**kw) -> StructuredRisk:
-    """Build a StructuredRisk fixture (operational, high probability and impact, near-term, transitory), overridable per test."""
+    """Build a StructuredRisk fixture (operational, high probability and impact, near-term,
+    transitory), overridable per test."""
     base = dict(
         title="Test Risk",
         description="A synthetic risk for derivation tests.",
@@ -410,7 +432,8 @@ def _risk(**kw) -> StructuredRisk:
 
 def test_risk_engine_unrated_when_no_risks():
     # Issue #71: no unsupported score — with no risks, no score is published.
-    """Verify the risk engine publishes no score and an explanatory baseline note when a profile yields no risks."""
+    """Verify the risk engine publishes no score and an explanatory baseline note when a profile
+    yields no risks."""
     engine = RiskEngine()
     matrix = engine.assess(profile=_profile(sector=""))
     assert matrix.overall_risk_score is None
@@ -420,7 +443,8 @@ def test_risk_engine_unrated_when_no_risks():
 
 
 def test_risk_engine_builds_breakdown():
-    """Verify the risk engine scores each risk (probability x impact severity), normalizes weight shares to 1, and derives the overall score (4.2 for the fixture pair)."""
+    """Verify the risk engine scores each risk (probability x impact severity), normalizes weight
+    shares to 1, and derives the overall score (4.2 for the fixture pair)."""
     engine = RiskEngine()
     real = RiskEngine._regulatory_risks
     try:
@@ -443,7 +467,8 @@ def test_risk_engine_builds_breakdown():
 
 
 def test_risk_derivation_block_renders():
-    """Verify the risk derivation block shows the severity formula, each component's scores, and the overall score out of 10."""
+    """Verify the risk derivation block shows the severity formula, each component's scores, and the
+    overall score out of 10."""
     renderer = ReportRenderer()
     matrix = RiskMatrix(
         ticker="TEST",
@@ -479,7 +504,8 @@ def test_risk_assessment_heading_never_bare():
     # Live META (2026-10-14): Step 6 rendered "### Risk Assessment" with an
     # empty body when the matrix was unrated — the verdict lived only in a
     # data-gap list. The heading must always carry its verdict in the body.
-    """Verify Step 6 always renders the unrated verdict in the risk-assessment body (never a bare heading) and records the missing matrix as a data gap."""
+    """Verify Step 6 always renders the unrated verdict in the risk-assessment body (never a bare
+    heading) and records the missing matrix as a data gap."""
     renderer = ReportRenderer()
     matrix = RiskEngine().assess(profile=_profile(sector=""))
     assert matrix.overall_risk_score is None and not matrix.risks
@@ -499,7 +525,8 @@ def test_variant_perception_rendered_once():
     # #72: comprehensive reports rendered the whole Variant Perception
     # block twice verbatim — once in Step 6, once in the to_markdown
     # appendix. It must appear exactly once.
-    """Verify the Variant Perception block renders exactly once whether or not a section already carried it."""
+    """Verify the Variant Perception block renders exactly once whether or not a section already
+    carried it."""
     vp = VariantPerception(
         consensus_view="Street view.", variant_view="Our view.", why_it_matters="It matters."
     )
@@ -530,7 +557,8 @@ def test_templates_have_no_duplicate_sections():
 
 
 def test_dedupe_sections_keeps_first():
-    """Verify section dedupe drops a later section with the same step and title, keeping the first occurrence."""
+    """Verify section dedupe drops a later section with the same step and title, keeping the first
+    occurrence."""
     sections = [
         ReportSection(step_number=1, title="Overview", content="a"),
         ReportSection(step_number=2, title="Risks", content="b"),
@@ -546,7 +574,8 @@ def test_dedupe_sections_keeps_first():
 # ---------------------------------------------------------------------------
 
 def test_bear_case_block_content():
-    """Verify the bear-case block names the bear points and carries falsifiability/invalidation criteria drawn from the risk matrix's monitoring triggers."""
+    """Verify the bear-case block names the bear points and carries falsifiability/invalidation
+    criteria drawn from the risk matrix's monitoring triggers."""
     block = "\n".join(
         ReportRenderer._bear_case_block(
             ["Revenue declining at 8% YoY."],
@@ -563,7 +592,8 @@ def test_bear_case_block_content():
 
 
 def test_comprehensive_thesis_renders_bear_case():
-    """Verify the comprehensive template's thesis step renders a bear case with falsifiability content."""
+    """Verify the comprehensive template's thesis step renders a bear case with falsifiability
+    content."""
     renderer = ReportRenderer()
     step = get_template(ReportType.COMPREHENSIVE).steps[6]
     section, _ = renderer._render_comprehensive_step7(step, {"profile": _profile()})
@@ -588,7 +618,8 @@ def test_tactical_and_long_term_theses_render_bear_case():
 # ---------------------------------------------------------------------------
 
 def test_source_records_enumerated_with_links():
-    """Verify source records dedupe repeated labels and attach a ticker-bearing URL for price data and the SEC URL for EDGAR statements."""
+    """Verify source records dedupe repeated labels and attach a ticker-bearing URL for price data
+    and the SEC URL for EDGAR statements."""
     recs = _source_records(
         "AAPL",
         ["yfinance (price data)", "yfinance (price data)", "SEC EDGAR XBRL (financial statements)"],
@@ -600,7 +631,8 @@ def test_source_records_enumerated_with_links():
 
 
 def test_sources_section_lists_every_source():
-    """Verify the Data Sources section lists every source with its link (never a bare count), including a link-less manual note."""
+    """Verify the Data Sources section lists every source with its link (never a bare count),
+    including a link-less manual note."""
     m = _metadata(
         source_records=[
             SourceRecord(name="yfinance (price data)", url="https://finance.yahoo.com/quote/TEST"),
@@ -616,7 +648,8 @@ def test_sources_section_lists_every_source():
 
 
 def test_source_records_fall_back_to_labels():
-    """Verify that without explicit source records, the sources section falls back to listing the metadata's source labels."""
+    """Verify that without explicit source records, the sources section falls back to listing the
+    metadata's source labels."""
     m = _metadata(data_sources=["yfinance (price data)", "SEC EDGAR (company profile)"])
     md = _report().to_markdown(metadata=m)
     assert "yfinance (price data)" in md
@@ -629,7 +662,8 @@ def test_source_records_fall_back_to_labels():
 
 
 def test_fcf_deployment_note_describes_flows():
-    """Verify the FCF deployment note states the FCF total, each flow's amount and share of capital deployed, and the retained remainder."""
+    """Verify the FCF deployment note states the FCF total, each flow's amount and share of capital
+    deployed, and the retained remainder."""
     note = ReportRenderer._fcf_deployment_note(
         "META", "FY2025", "USD", 80_000_000_000.0,
         [

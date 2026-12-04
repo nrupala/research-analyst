@@ -57,7 +57,8 @@ def _report(tickers, currencies, values):
 
 
 def test_comparative_renders_per_ticker_currency_md_and_html():
-    """Verify comparative markdown and HTML each render every ticker's price in its own currency (dollars for AAPL, rupees for Reliance)."""
+    """Verify comparative markdown and HTML each render every ticker's price in its own currency
+    (dollars for AAPL, rupees for Reliance)."""
     rpt = _report(
         ["AAPL", "RELIANCE.NS"],
         {"AAPL": "USD", "RELIANCE.NS": "INR"},

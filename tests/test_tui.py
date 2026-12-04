@@ -40,7 +40,8 @@ from research_analyst.tui import ResearchTUI, build_request, run_headless
 
 class StubOrchestrator:
     async def run(self, request):
-        """Stub orchestrator run: return a minimal comprehensive research response for the requested ticker."""
+        """Stub orchestrator run: return a minimal comprehensive research response for the requested
+        ticker."""
         report = ReportOutput(
             report_type=ReportType.COMPREHENSIVE,
             ticker=request.ticker,
@@ -60,7 +61,8 @@ class StubOrchestrator:
 
 
 def test_build_request_defaults():
-    """Verify a default request normalizes the ticker to uppercase and selects the comprehensive report type."""
+    """Verify a default request normalizes the ticker to uppercase and selects the comprehensive
+    report type."""
     req = build_request("aapl", "comprehensive")
     assert req.ticker == "AAPL"
     assert ReportType.COMPREHENSIVE in req.report_types

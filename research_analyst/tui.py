@@ -107,7 +107,8 @@ class ResearchTUI:
 
     @staticmethod
     def run() -> None:
-        """Launch the interactive TUI, or print install guidance and exit when Textual is unavailable (headless query mode still works)."""
+        """Launch the interactive TUI, or print install guidance and exit when Textual is
+        unavailable (headless query mode still works)."""
         if not ResearchTUI.available():
             print(
                 "The interactive TUI requires Textual.\n"
@@ -127,7 +128,8 @@ class ResearchTUI:
 
 
 def add_tui_parser(subparsers: Any) -> Any:
-    """Register the tui subcommand with its headless options: query ticker, report type, and timeframe."""
+    """Register the tui subcommand with its headless options: query ticker, report type, and
+    timeframe."""
     parser = subparsers.add_parser(
         "tui",
         help="Keyboard-first terminal interface (Bloomberg-style).",

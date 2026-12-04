@@ -58,7 +58,8 @@ MARKDOWN = "# Reliance Industries — Report\n\n**Current Price:** ₹1,196.00\n
 
 
 def _report(ticker: str = "RELIANCE.NS") -> ReportOutput:
-    """Build a report fixture for Reliance with a base-case valuation, risk, allocation, and a dividend block whose current yield is deliberately missing."""
+    """Build a report fixture for Reliance with a base-case valuation, risk, allocation, and a
+    dividend block whose current yield is deliberately missing."""
     scenario = ValuationScenario(
         scenario_type=ScenarioType.BASE,
         label="Base Case",
@@ -97,7 +98,8 @@ def _report(ticker: str = "RELIANCE.NS") -> ReportOutput:
 
 
 def _api_response(ticker: str = "RELIANCE.NS") -> ResearchAPIResponse:
-    """Build a full API-response fixture for Reliance: the report fixture plus metadata declaring yfinance price data and example filing statements."""
+    """Build a full API-response fixture for Reliance: the report fixture plus metadata declaring
+    yfinance price data and example filing statements."""
     return ResearchAPIResponse(
         request_id="test1234",
         ticker=ticker,
@@ -119,7 +121,8 @@ def _api_response(ticker: str = "RELIANCE.NS") -> ResearchAPIResponse:
 
 
 def test_csv_carries_analysis_tables_and_sources():
-    """Verify the CSV export carries the analysis tables (report, valuation with price source, risk, allocation, dividend) and the declared data sources — values formatted as in the report."""
+    """Verify the CSV export carries the analysis tables (report, valuation with price source, risk,
+    allocation, dividend) and the declared data sources — values formatted as in the report."""
     rows = list(csv.reader(io.StringIO(research_csv(_api_response()))))
     assert rows[0] == ["group", "metric", "value"]
     as_dict = {(r[0], r[1]): r[2] for r in rows[1:] if len(r) == 3}
@@ -154,7 +157,8 @@ def test_csv_has_no_source_data_groups():
 
 
 def test_pdf_is_a_valid_multi_page_document():
-    """Verify the PDF export is a valid multi-page PDF 1.4 document containing the company name and page numbering."""
+    """Verify the PDF export is a valid multi-page PDF 1.4 document containing the company name and
+    page numbering."""
     pdf = research_pdf(_api_response())
     assert pdf.startswith(b"%PDF-1.4")
     assert pdf.rstrip().endswith(b"%%EOF")
@@ -165,7 +169,8 @@ def test_pdf_is_a_valid_multi_page_document():
 
 
 def test_pdf_maps_rupee_sign_instead_of_corrupting_it():
-    """Verify the PDF export renders the rupee sign as 'Rs.' text instead of emitting the unencodable glyph."""
+    """Verify the PDF export renders the rupee sign as 'Rs.' text instead of emitting the
+    unencodable glyph."""
     pdf = research_pdf(_api_response())
     text = pdf.decode("latin-1")
     assert "\u20b9" not in text  # the raw sign is not WinAnsi-encodable
@@ -178,7 +183,8 @@ def test_pdf_maps_rupee_sign_instead_of_corrupting_it():
 
 
 def test_embed_card_shows_price_source_and_disclaimer():
-    """Verify the embed card shows the price with its source, the base-case value range, and the app link, with no third-party assets."""
+    """Verify the embed card shows the price with its source, the base-case value range, and the app
+    link, with no third-party assets."""
     card = embed_card_html(_api_response(), app_url="https://ra.aimlds.org")
     assert "₹1196.00" in card  # money() format: no thousands grouping
     assert "(source: Yahoo Finance)" in card
@@ -229,7 +235,8 @@ def _client():
 
 
 def test_research_json_now_carries_currency():
-    """Verify the research JSON response now carries the security's reporting currency (INR for Reliance)."""
+    """Verify the research JSON response now carries the security's reporting currency (INR for
+    Reliance)."""
     client = _client()
     resp = client.post("/api/research", json={"ticker": "RELIANCE.NS"})
     assert resp.status_code == 200
@@ -237,7 +244,8 @@ def test_research_json_now_carries_currency():
 
 
 def test_research_csv_download():
-    """Verify the research endpoint serves the CSV export as a download with the ticker-named file and CSV content type."""
+    """Verify the research endpoint serves the CSV export as a download with the ticker-named file
+    and CSV content type."""
     client = _client()
     resp = client.post("/api/research?format=csv", json={"ticker": "RELIANCE.NS"})
     assert resp.status_code == 200
@@ -247,7 +255,8 @@ def test_research_csv_download():
 
 
 def test_research_pdf_download():
-    """Verify the research endpoint serves the PDF export with the PDF content type and header bytes."""
+    """Verify the research endpoint serves the PDF export with the PDF content type and header
+    bytes."""
     client = _client()
     resp = client.post("/api/research?format=pdf", json={"ticker": "RELIANCE.NS"})
     assert resp.status_code == 200
@@ -256,7 +265,8 @@ def test_research_pdf_download():
 
 
 def test_embed_endpoint_is_the_only_frameable_surface():
-    """Verify the embed endpoint is the only frameable surface: it allows any frame ancestor while the rest of the app denies framing."""
+    """Verify the embed endpoint is the only frameable surface: it allows any frame ancestor while
+    the rest of the app denies framing."""
     client = _client()
     card = client.get("/api/research/embed", params={"ticker": "RELIANCE.NS"})
     assert card.status_code == 200

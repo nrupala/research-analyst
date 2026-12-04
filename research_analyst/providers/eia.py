@@ -106,7 +106,8 @@ def parse_series_payload(payload: dict[str, Any]) -> tuple[float, date] | None:
 
 
 def _fetch_series(series_id: str, api_key: str) -> dict[str, Any] | None:
-    """Fetch one EIA series over the configured lookback window with the given API key; returns the decoded payload dict, or None on any failure."""
+    """Fetch one EIA series over the configured lookback window with the given API key; returns the
+    decoded payload dict, or None on any failure."""
     start = (date.today() - timedelta(days=_WINDOW_DAYS)).isoformat()
     query = urllib.parse.urlencode({"api_key": api_key, "start": start})
     url = f"{settings.market.eia_base_url}/seriesid/{series_id}?{query}"
@@ -126,7 +127,8 @@ class EiaProvider:
     """Latest EIA spot energy prices (key-gated, never raises)."""
 
     async def get_latest_energy_prices(self) -> EiaEnergyPrices | None:
-        """Fetch the latest WTI, Brent, and Henry Hub spot prices from the EIA and assemble them with their as-of dates; None when no API key is configured or no series yields data."""
+        """Fetch the latest WTI, Brent, and Henry Hub spot prices from the EIA and assemble them
+        with their as-of dates; None when no API key is configured or no series yields data."""
         api_key = settings.market.eia_api_key.strip()
         if not api_key:
             return None

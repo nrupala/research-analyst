@@ -68,7 +68,8 @@ class _StubOrchestrator:
     """A research pipeline that answers with a minimal real report."""
 
     async def run(self, request):  # noqa: ANN001, ANN202
-        """Stub orchestrator run: return a canned comprehensive response for Stub Corp without touching any provider."""
+        """Stub orchestrator run: return a canned comprehensive response for Stub Corp without
+        touching any provider."""
         report = ReportOutput(
             report_type=ReportType.COMPREHENSIVE,
             ticker=request.ticker,
@@ -89,12 +90,14 @@ class _StubOrchestrator:
 
 class _BoomOrchestrator:
     async def run(self, request):  # noqa: ARG002
-        """Boom orchestrator run: always raise, so tests can verify pipeline failures surface as error results."""
+        """Boom orchestrator run: always raise, so tests can verify pipeline failures surface as
+        error results."""
         raise RuntimeError("STOP — pipeline must not run in gate tests")
 
 
 def _client(store=None, metering=None, orchestrator=None):  # noqa: ANN001, ANN202
-    """Build a test client for the app with a stub orchestrator, a wide-open rate limiter, and the given key store and metering recorder."""
+    """Build a test client for the app with a stub orchestrator, a wide-open rate limiter, and the
+    given key store and metering recorder."""
     app = create_app(
         orchestrator=orchestrator or _StubOrchestrator(),
         rate_limiter=_IPRateLimiter(rate=1000, burst=1000),
@@ -110,7 +113,8 @@ def _issue(store, entitlements=None, **kwargs):  # noqa: ANN001, ANN202
 
 
 def _rpc(client, payload, raw=None, via="bearer", path="/mcp"):  # noqa: ANN001, ANN202
-    """POST a JSON-RPC payload to the MCP endpoint with the key carried as a bearer token or the x-ra-key header."""
+    """POST a JSON-RPC payload to the MCP endpoint with the key carried as a bearer token or the
+    x-ra-key header."""
     headers = {}
     if raw:
         if via == "bearer":
@@ -141,7 +145,8 @@ def _initialize(client, raw=None, version="2025-03-26", via="bearer", path="/mcp
 
 
 def _call(client, name, arguments, raw=None, req_id=2, path="/mcp"):  # noqa: ANN001, ANN202
-    """Send a JSON-RPC tools/call request for a tool name and arguments to the MCP endpoint (or its alias)."""
+    """Send a JSON-RPC tools/call request for a tool name and arguments to the MCP endpoint (or its
+    alias)."""
     return _rpc(
         client,
         {
@@ -204,7 +209,8 @@ def test_mcp_parse_error_is_jsonrpc_32700():
 
 
 def test_mcp_invalid_request_shape_is_32600():
-    """Verify a non-object payload and a wrong jsonrpc version both return HTTP 400 with the -32600 invalid-request error."""
+    """Verify a non-object payload and a wrong jsonrpc version both return HTTP 400 with the -32600
+    invalid-request error."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _client(store=store)
@@ -234,7 +240,8 @@ def test_mcp_unknown_method_is_32601():
 
 
 def test_mcp_missing_key_rejected_when_store_configured():
-    """Verify initialize without a key gets 401 with the -32001 error when a key store is configured."""
+    """Verify initialize without a key gets 401 with the -32001 error when a key store is
+    configured."""
     client = _client(store=KeyStore())
     r = _initialize(client)
     assert r.status_code == 401
@@ -263,7 +270,8 @@ def test_mcp_revoked_key_rejected():
 
 
 def test_mcp_app_only_key_gets_403():
-    """Verify a key holding only the app entitlement (no API access) gets 403 naming the missing API access."""
+    """Verify a key holding only the app entitlement (no API access) gets 403 naming the missing API
+    access."""
     store = KeyStore()
     _, raw = _issue(store, {RA_PRO})
     client = _client(store=store)
@@ -273,7 +281,8 @@ def test_mcp_app_only_key_gets_403():
 
 
 def test_mcp_bearer_and_x_ra_key_both_verify():
-    """Verify both auth styles (bearer and x-ra-key) initialize successfully, negotiate the protocol version, and receive no session id (stateless)."""
+    """Verify both auth styles (bearer and x-ra-key) initialize successfully, negotiate the protocol
+    version, and receive no session id (stateless)."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _client(store=store)
@@ -288,7 +297,8 @@ def test_mcp_bearer_and_x_ra_key_both_verify():
 
 
 def test_mcp_initialize_negotiates_a_supported_version():
-    """Verify initialize negotiates the protocol version: a supported client version (2025-06-18) is echoed back, while an unsupported one falls back to the server's 2025-03-26."""
+    """Verify initialize negotiates the protocol version: a supported client version (2025-06-18) is
+    echoed back, while an unsupported one falls back to the server's 2025-03-26."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _client(store=store)
@@ -299,7 +309,8 @@ def test_mcp_initialize_negotiates_a_supported_version():
 
 
 def test_mcp_legacy_paid_key_accepted(monkeypatch):
-    """Verify a configured legacy paid key initializes without a key store, while missing and unknown keys get 401."""
+    """Verify a configured legacy paid key initializes without a key store, while missing and
+    unknown keys get 401."""
     monkeypatch.setattr(server_mod.settings.billing, "paid_keys", ["legacy-1"])
     client = _client(store=None)
     assert _initialize(client, "legacy-1").status_code == 200
@@ -308,13 +319,15 @@ def test_mcp_legacy_paid_key_accepted(monkeypatch):
 
 
 def test_mcp_open_when_nothing_configured_matches_rest_dev_posture():
-    """Verify that with no key store and no legacy keys configured, initialize is open (the REST dev posture)."""
+    """Verify that with no key store and no legacy keys configured, initialize is open (the REST dev
+    posture)."""
     client = _client(store=None)
     assert _initialize(client).status_code == 200
 
 
 def test_mcp_allowance_exhausted_gets_429():
-    """Verify a key whose monthly allowance is already used up gets HTTP 429 with the allowance error code and message."""
+    """Verify a key whose monthly allowance is already used up gets HTTP 429 with the allowance
+    error code and message."""
     store = KeyStore()
     record, raw = _issue(store, plan="api_pro", monthly_call_allowance=1)
     metering = MeteringRecorder()
@@ -327,7 +340,8 @@ def test_mcp_allowance_exhausted_gets_429():
 
 
 def test_mcp_rate_cap_gets_429(monkeypatch):
-    """Verify a second call inside a minute under a plan rate cap of 1 gets 429 with the rate-limit message."""
+    """Verify a second call inside a minute under a plan rate cap of 1 gets 429 with the rate-limit
+    message."""
     monkeypatch.setitem(server_mod._PLAN_RATE_CAPS_PER_MIN, "api_pro", 1)
     store = KeyStore()
     _, raw = _issue(store, plan="api_pro")
@@ -344,7 +358,8 @@ def test_mcp_rate_cap_gets_429(monkeypatch):
 
 
 def test_mcp_tools_list_publishes_research_and_quant():
-    """Verify tools/list publishes exactly research and quant, each requiring a ticker and carrying the research-only, not-advice description with no advice verbs."""
+    """Verify tools/list publishes exactly research and quant, each requiring a ticker and carrying
+    the research-only, not-advice description with no advice verbs."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _client(store=store)
@@ -371,7 +386,8 @@ def test_mcp_unknown_tool_is_32601():
 
 
 def test_mcp_bad_params_are_32602():
-    """Verify malformed tool arguments (missing/empty/overlong/non-string ticker, bad discount rate or scenarios, absent arguments or tool name) all return the -32602 invalid-params error."""
+    """Verify malformed tool arguments (missing/empty/overlong/non-string ticker, bad discount rate
+    or scenarios, absent arguments or tool name) all return the -32602 invalid-params error."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _client(store=store)
@@ -411,7 +427,9 @@ def test_mcp_bad_params_are_32602():
 
 
 def test_mcp_sail_sequence_research_success_and_metering():
-    """Verify the exact Sail client sequence (initialize, notification, research call) succeeds, returns the REST payload in structuredContent plus a JSON text block, and meters once under the mcp label visible via /api/usage."""
+    """Verify the exact Sail client sequence (initialize, notification, research call) succeeds,
+    returns the REST payload in structuredContent plus a JSON text block, and meters once under
+    the mcp label visible via /api/usage."""
     store = KeyStore()
     record, raw = _issue(store, plan="api_pro", monthly_call_allowance=100_000)
     metering = MeteringRecorder()
@@ -447,7 +465,8 @@ def test_mcp_sail_sequence_research_success_and_metering():
 
 
 def test_mcp_research_pipeline_failure_is_error_result_and_not_metered():
-    """Verify a pipeline exception becomes an isError result with a traceback-free message and is not metered."""
+    """Verify a pipeline exception becomes an isError result with a traceback-free message and is
+    not metered."""
     store = KeyStore()
     record, raw = _issue(store)
     metering = MeteringRecorder()
@@ -463,7 +482,8 @@ def test_mcp_research_pipeline_failure_is_error_result_and_not_metered():
 
 
 def _stmt(year: int) -> FinancialStatement:
-    """Build a FinancialStatement fixture for a fiscal year with fixed revenue, profit, asset, equity, cash-flow, EPS, and share values."""
+    """Build a FinancialStatement fixture for a fiscal year with fixed revenue, profit, asset,
+    equity, cash-flow, EPS, and share values."""
     return FinancialStatement(
         period=f"FY{year}",
         period_end_date=date(year, 12, 31),
@@ -479,7 +499,8 @@ def _stmt(year: int) -> FinancialStatement:
 
 
 def _quant_client(store, metering, stmts):  # noqa: ANN001, ANN202
-    """Build a test client whose orchestrator returns the given statements as the merged financials bundle and whose market provider serves a fixed TST profile."""
+    """Build a test client whose orchestrator returns the given statements as the merged financials
+    bundle and whose market provider serves a fixed TST profile."""
     from research_analyst.orchestrator import FinancialsBundle
 
     orch = AsyncMock()
@@ -509,7 +530,8 @@ def _quant_client(store, metering, stmts):  # noqa: ANN001, ANN202
 
 
 def test_mcp_quant_tool_returns_rest_payload_and_meters():
-    """Verify the quant tool returns the REST-shaped payload (ticker, periods, null expected value with its reason when no scenarios) and meters one mcp call."""
+    """Verify the quant tool returns the REST-shaped payload (ticker, periods, null expected value
+    with its reason when no scenarios) and meters one mcp call."""
     store = KeyStore()
     record, raw = _issue(store)
     metering = MeteringRecorder()
@@ -528,7 +550,8 @@ def test_mcp_quant_tool_returns_rest_payload_and_meters():
 
 
 def test_mcp_quant_tool_with_scenarios_computes_expected_value():
-    """Verify the quant tool computes the probability-weighted expected value (100) from two 50/50 scenarios."""
+    """Verify the quant tool computes the probability-weighted expected value (100) from two 50/50
+    scenarios."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _quant_client(store, MeteringRecorder(), [_stmt(2021 + i) for i in range(4)])
@@ -549,7 +572,8 @@ def test_mcp_quant_tool_with_scenarios_computes_expected_value():
 
 
 def test_mcp_quant_no_statements_is_error_result():
-    """Verify the quant tool with no statements returns an error result naming the ticker's missing statements."""
+    """Verify the quant tool with no statements returns an error result naming the ticker's missing
+    statements."""
     store = KeyStore()
     _, raw = _issue(store)
     client = _quant_client(store, MeteringRecorder(), [])
@@ -588,7 +612,8 @@ def test_mcp_api_alias_initialize_and_tools_list():
 
 
 def test_mcp_api_alias_tools_call_research():
-    """Verify a research call through the alias returns the payload and meters under the mcp label, same handler as the primary endpoint."""
+    """Verify a research call through the alias returns the payload and meters under the mcp label,
+    same handler as the primary endpoint."""
     store = KeyStore()
     record, raw = _issue(store)
     metering = MeteringRecorder()
@@ -603,7 +628,8 @@ def test_mcp_api_alias_tools_call_research():
 
 
 def test_mcp_api_alias_missing_key_is_32001():
-    """Verify the alias rejects a missing key with 401 and the -32001 error code, same as the primary endpoint."""
+    """Verify the alias rejects a missing key with 401 and the -32001 error code, same as the
+    primary endpoint."""
     client = _client(store=KeyStore())
     r = _initialize(client, path="/api/mcp")
     assert r.status_code == 401
@@ -617,7 +643,8 @@ def test_mcp_api_alias_missing_key_is_32001():
 
 
 def test_mcp_internal_key_end_to_end_and_metered_internally():
-    """Verify an internal key runs research end to end, is metered only in the internal bucket under the mcp label, and sees its internal kind and usage via /api/usage."""
+    """Verify an internal key runs research end to end, is metered only in the internal bucket under
+    the mcp label, and sees its internal kind and usage via /api/usage."""
     store = KeyStore()
     record, raw = _issue(store, kind="internal")
     metering = MeteringRecorder()
@@ -645,7 +672,8 @@ def test_mcp_internal_key_end_to_end_and_metered_internally():
 
 
 def test_mcp_internal_key_still_needs_api_access():
-    """Verify an internal key without the API-access entitlement still gets 403 — entitlement checks are unchanged for internal keys."""
+    """Verify an internal key without the API-access entitlement still gets 403 — entitlement checks
+    are unchanged for internal keys."""
     store = KeyStore()
     _, raw = _issue(store, entitlements={RA_PRO}, kind="internal")
     client = _client(store=store, metering=MeteringRecorder())

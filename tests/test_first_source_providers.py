@@ -67,7 +67,8 @@ def _urlopen_cm(payload: dict) -> MagicMock:
 
 
 def test_treasury_parse_recorded_fixture():
-    """Verify the Fiscal Data parser reads the recorded fixture: newest record date wins, bill and note average rates match the published percents."""
+    """Verify the Fiscal Data parser reads the recorded fixture: newest record date wins, bill and
+    note average rates match the published percents."""
     result = parse_avg_interest_rates(_load("fiscaldata_avg_interest_rates.json"))
     assert result is not None
     assert result.as_of == date(2026, 9, 30)
@@ -89,7 +90,8 @@ def test_treasury_parse_missing_stays_missing():
 
 
 async def test_treasury_provider_uses_recorded_transport():
-    """Verify the Treasury provider parses the recorded transport payload to the published bill rate."""
+    """Verify the Treasury provider parses the recorded transport payload to the published bill
+    rate."""
     payload = _load("fiscaldata_avg_interest_rates.json")
     with patch("urllib.request.urlopen", return_value=_urlopen_cm(payload)):
         result = await TreasuryProvider().get_avg_interest_rates()
@@ -109,7 +111,8 @@ async def test_treasury_provider_degrades_to_none():
 
 
 def test_boc_series_parse_recorded_fixtures():
-    """Verify the BoC series fetcher parses the recorded policy-rate and FX fixtures to their published first observations."""
+    """Verify the BoC series fetcher parses the recorded policy-rate and FX fixtures to their
+    published first observations."""
     with patch(
         "urllib.request.urlopen",
         return_value=_urlopen_cm(_load("boc_policy_rate.json")),
@@ -126,7 +129,8 @@ def test_boc_series_parse_recorded_fixtures():
 
 
 async def test_boc_provider_composes_both_series():
-    """Verify the BoC provider composes the policy-rate and USD/CAD series into one result with their dates."""
+    """Verify the BoC provider composes the policy-rate and USD/CAD series into one result with
+    their dates."""
     payloads = {
         "V39079": _load("boc_policy_rate.json"),
         "FXUSDCAD": _load("boc_fx_usdcad.json"),
@@ -144,7 +148,8 @@ async def test_boc_provider_composes_both_series():
 
 
 def _series_from(payload: dict, series: str) -> list[tuple[str, float]]:
-    """Extract (date, value) pairs from a recorded BoC payload for one series, newest first — mirrors the provider's parsing for fixtures."""
+    """Extract (date, value) pairs from a recorded BoC payload for one series, newest first —
+    mirrors the provider's parsing for fixtures."""
     out = []
     for obs in payload.get("observations", []):
         out.append((obs["d"], float(obs[series]["v"])))
@@ -153,7 +158,8 @@ def _series_from(payload: dict, series: str) -> list[tuple[str, float]]:
 
 
 async def test_boc_provider_partial_failure_keeps_good_series():
-    """Verify a failing policy-rate series leaves that field missing while the good FX series is still returned."""
+    """Verify a failing policy-rate series leaves that field missing while the good FX series is
+    still returned."""
     def flaky(base: str, series: str, recent: int = 5):
         if series == "V39079":
             raise OSError("boom")
@@ -249,7 +255,8 @@ class _FakeStatCanProvider:
 
 
 def _no_step2_providers():
-    """Build patchers replacing every step-2 first-source provider in market_data with a fake, so a test can isolate the providers it exercises."""
+    """Build patchers replacing every step-2 first-source provider in market_data with a fake, so a
+    test can isolate the providers it exercises."""
     return (
         patch.object(market_data_module, "EcbProvider", lambda: _FakeSdmxProvider()),
         patch.object(market_data_module, "BundesbankProvider", lambda: _FakeSdmxProvider()),
@@ -263,7 +270,9 @@ def _no_step2_providers():
 
 
 async def test_populate_first_sources_adds_provenance_only():
-    """Verify first-source population only adds supplemental fields (Treasury average rates as fractions, BoC policy rate and FX as published) plus provenance names, leaving existing snapshot fields untouched."""
+    """Verify first-source population only adds supplemental fields (Treasury average rates as
+    fractions, BoC policy rate and FX as published) plus provenance names, leaving existing
+    snapshot fields untouched."""
     from research_analyst.providers.boc import BocRates
 
     treasury = parse_avg_interest_rates(_load("fiscaldata_avg_interest_rates.json"))
@@ -310,7 +319,8 @@ async def test_populate_first_sources_adds_provenance_only():
 
 
 async def test_populate_first_sources_failure_leaves_fields_empty():
-    """Verify when all first-source providers fail, population reports False and leaves every supplemental field empty."""
+    """Verify when all first-source providers fail, population reports False and leaves every
+    supplemental field empty."""
     snapshot = MacroSnapshot(as_of_date=date(2026, 10, 14))
     provider = MarketDataProvider()
     patches = _no_step2_providers()

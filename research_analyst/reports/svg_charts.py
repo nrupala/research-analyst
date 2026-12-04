@@ -72,7 +72,8 @@ DPI = 100
 
 
 def _new_ax(fig: Any) -> Any:
-    """Add a styled axes to a figure: top and right spines hidden, light grid and muted ticks, compact integer formatting on the y axis."""
+    """Add a styled axes to a figure: top and right spines hidden, light grid and muted ticks,
+    compact integer formatting on the y axis."""
     ax = fig.add_subplot(111)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
@@ -86,7 +87,8 @@ def _new_ax(fig: Any) -> Any:
 
 
 def _int(v: float) -> str:
-    """Format an axis value compactly: billions, millions, or thousands with a suffix, integers without decimals, other values with one decimal."""
+    """Format an axis value compactly: billions, millions, or thousands with a suffix, integers
+    without decimals, other values with one decimal."""
     if abs(v) >= 1e9:
         return f"{v / 1e9:.1f}B"
     if abs(v) >= 1e6:
@@ -123,7 +125,8 @@ def _to_svg(fig: Any) -> str:
 
 
 def _currency(currency: str | None) -> str:
-    """Return the display symbol for a currency code, delegating to the shared currency-symbol helper."""
+    """Return the display symbol for a currency code, delegating to the shared currency-symbol
+    helper."""
     return currency_symbol(currency)
 
 
@@ -366,7 +369,8 @@ def svg_risk_heatmap(matrix: Any) -> ReportVisual:
 
 
 def _prob_value(p: str) -> float:
-    """Score a probability label numerically for chart sizing: High 3, Medium 2, anything else (including empty) 1."""
+    """Score a probability label numerically for chart sizing: High 3, Medium 2, anything else
+    (including empty) 1."""
     if not p:
         return 1.0
     if "High" in p or "high" in p:
@@ -377,7 +381,8 @@ def _prob_value(p: str) -> float:
 
 
 def _impact_value(i: str) -> float:
-    """Score an impact label numerically for chart sizing: Critical 4, High 3, Medium 2, anything else (including empty) 1."""
+    """Score an impact label numerically for chart sizing: Critical 4, High 3, Medium 2, anything
+    else (including empty) 1."""
     if not i:
         return 1.0
     if "Critical" in i:

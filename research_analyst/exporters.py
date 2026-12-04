@@ -75,7 +75,8 @@ _TS_UNKNOWN = "unknown"
 
 
 def _ts_literal(value: Any) -> str:
-    """Render a Python value as a TypeScript literal: JSON-quoted strings, true/false for booleans, null for None, repr otherwise."""
+    """Render a Python value as a TypeScript literal: JSON-quoted strings, true/false for booleans,
+    null for None, repr otherwise."""
     if isinstance(value, str):
         return json.dumps(value)
     if isinstance(value, bool):
@@ -86,7 +87,8 @@ def _ts_literal(value: Any) -> str:
 
 
 def _ts_type(annotation: Any, walker: _TSWalker) -> str:
-    """Map a Python type annotation to its TypeScript type text, visiting nested models, expanding enums to literal unions, and falling back to unknown for anything unrecognized."""
+    """Map a Python type annotation to its TypeScript type text, visiting nested models, expanding
+    enums to literal unions, and falling back to unknown for anything unrecognized."""
     origin = get_origin(annotation)
     if origin is None:
         # Plain type (or an unresolved forward ref -> conservative unknown).
@@ -154,7 +156,8 @@ class _TSWalker:
         self._seen: set[type[BaseModel]] = set()
 
     def visit(self, model: type[BaseModel]) -> None:
-        """Visit a model once: resolve its field types (recursively visiting nested models) and append it to the ordered render list."""
+        """Visit a model once: resolve its field types (recursively visiting nested models) and
+        append it to the ordered render list."""
         if model in self._seen:
             return
         self._seen.add(model)
@@ -173,7 +176,8 @@ class _TSWalker:
             return {}
 
     def render(self, extra_models: list[type[BaseModel]] | None = None) -> str:
-        """Render the visited models (plus any extras) as a TypeScript declarations file: schema-version constant and one exported interface per model, in visit order."""
+        """Render the visited models (plus any extras) as a TypeScript declarations file:
+        schema-version constant and one exported interface per model, in visit order."""
         for model in extra_models or []:
             self.visit(model)
         lines = [
@@ -219,12 +223,14 @@ _XML_TAG_SAFE = re.compile(r"[^\w.\-]")
 
 
 def _xml_tag(key: str) -> str:
-    """Sanitize a dict key into a safe XML tag name by replacing disallowed characters with underscores."""
+    """Sanitize a dict key into a safe XML tag name by replacing disallowed characters with
+    underscores."""
     return _XML_TAG_SAFE.sub("_", key)
 
 
 def _xml_add(parent: ET.Element, key: str, value: Any) -> None:
-    """Append a value to an XML tree under a sanitized tag: dicts and lists nest, None becomes a null-marked empty element, booleans and numbers render as text."""
+    """Append a value to an XML tree under a sanitized tag: dicts and lists nest, None becomes a
+    null-marked empty element, booleans and numbers render as text."""
     tag = _xml_tag(key)
     if value is None:
         el = ET.SubElement(parent, tag)

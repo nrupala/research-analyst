@@ -53,7 +53,8 @@ def _etf_profile(**overrides) -> CompanyProfile:
 
 
 def _full_metadata() -> ETFMetadata:
-    """Build a complete ETF-metadata fixture: expense ratio, yield, AUM, category, family, two top holdings, and sector weights, with no gaps."""
+    """Build a complete ETF-metadata fixture: expense ratio, yield, AUM, category, family, two top
+    holdings, and sector weights, with no gaps."""
     return ETFMetadata(
         ticker="SPY",
         expense_ratio=Decimal("0.0009"),
@@ -73,7 +74,8 @@ def _full_metadata() -> ETFMetadata:
 # --- pure extractor -------------------------------------------------------
 
 def test_extract_etf_metadata_full_info():
-    """Verify full provider info extracts into typed metadata: ratios as Decimals, holdings and sector weights preserved, no gaps."""
+    """Verify full provider info extracts into typed metadata: ratios as Decimals, holdings and
+    sector weights preserved, no gaps."""
     info = {
         "annualReportExpenseRatio": 0.0009,
         "yield": 0.0132,
@@ -100,7 +102,8 @@ def test_extract_etf_metadata_full_info():
 
 
 def test_extract_etf_metadata_fallback_keys():
-    """Verify fallback provider keys are used (netExpenseRatio normalized from percent scale, trailing yield, netAssets) and missing pieces become named gaps."""
+    """Verify fallback provider keys are used (netExpenseRatio normalized from percent scale,
+    trailing yield, netAssets) and missing pieces become named gaps."""
     info = {
         "netExpenseRatio": 0.03,
         "trailingAnnualDividendYield": 0.02,
@@ -137,7 +140,8 @@ def test_extract_etf_metadata_empty_records_all_gaps():
 # --- engine (enriched) ----------------------------------------------------
 
 def test_etf_engine_enriched_surfaces_metadata():
-    """Verify the ETF engine surfaces enriched metadata (ratio, yield, AUM, index, family, holdings, sectors) and labels each value's assumption source."""
+    """Verify the ETF engine surfaces enriched metadata (ratio, yield, AUM, index, family, holdings,
+    sectors) and labels each value's assumption source."""
     result = ETFEngine().analyze(_etf_profile(), _full_metadata())
     assert result["expense_ratio"] == Decimal("0.0009")
     assert result["distribution_yield"] == Decimal("0.0132")
@@ -155,7 +159,8 @@ def test_etf_engine_enriched_surfaces_metadata():
 
 
 def test_etf_engine_aum_falls_back_to_market_cap_proxy():
-    """Verify the ETF engine falls back to the profile's market cap as an AUM proxy, labelled as a proxy, when metadata AUM is missing."""
+    """Verify the ETF engine falls back to the profile's market cap as an AUM proxy, labelled as a
+    proxy, when metadata AUM is missing."""
     md = _full_metadata()
     md.aum = None
     result = ETFEngine().analyze(_etf_profile(), md)
@@ -173,7 +178,8 @@ def test_etf_engine_carries_forward_metadata_gaps():
 
 
 def test_etf_engine_backward_compatible_without_metadata():
-    """Verify the ETF engine still analyzes a profile with no metadata, using the description as the overview and recording the metadata gap."""
+    """Verify the ETF engine still analyzes a profile with no metadata, using the description as the
+    overview and recording the metadata gap."""
     result = ETFEngine().analyze(_etf_profile())
     assert result["fund_overview"] == "Seeks to track the S&P 500 index."
     assert result["aum"] == Decimal("500000000000")
@@ -183,7 +189,8 @@ def test_etf_engine_backward_compatible_without_metadata():
 # --- renderer block (enriched) -------------------------------------------
 
 def test_build_etf_block_enriched():
-    """Verify the renderer's ETF block renders the enriched overview (expense ratio, yield, index, family, top holdings, sector weights) and carries the metadata assumptions."""
+    """Verify the renderer's ETF block renders the enriched overview (expense ratio, yield, index,
+    family, top holdings, sector weights) and carries the metadata assumptions."""
     renderer = ReportRenderer()
     etf = ETFEngine().analyze(_etf_profile(), _full_metadata())
     parts, visuals, assumptions, gaps = renderer._build_etf_block(
@@ -238,7 +245,8 @@ def test_long_term_step1_includes_etf_overview():
     reason="live network smoke test; set RA_LIVE_SMOKE to 1 to run",
 )
 def test_live_etf_metadata_smoke():
-    """Live smoke test: fetching SPY metadata from the real provider returns at least an expense ratio or AUM."""
+    """Live smoke test: fetching SPY metadata from the real provider returns at least an expense
+    ratio or AUM."""
     import asyncio
 
     from research_analyst.providers.market_data import MarketDataProvider
@@ -252,7 +260,8 @@ def test_extract_etf_metadata_expense_ratio_percent_scaled():
     # Regression for the live prod bug: yfinance netExpenseRatio is
     # percent-scaled (SPY: 0.0945 == 0.0945%). It must be normalised to a
     # fraction so the renderer shows ~0.09%, never 9.45%.
-    """Regression test: yfinance's percent-scaled netExpenseRatio (0.0945 = 0.0945%) is normalized to a fraction so reports show 0.09%, never 9.45%."""
+    """Regression test: yfinance's percent-scaled netExpenseRatio (0.0945 = 0.0945%) is normalized
+    to a fraction so reports show 0.09%, never 9.45%."""
     info = {"netExpenseRatio": 0.0945, "category": "Large Blend"}
     md = _extract_etf_metadata("SPY", info)
     assert md.expense_ratio == Decimal("0.000945")
@@ -262,7 +271,8 @@ def test_extract_etf_metadata_expense_ratio_percent_scaled():
 def test_extract_etf_metadata_expense_ratio_backstop_clamp():
     # Defensive: a percent-scaled value landing in the fraction field
     # (annualReportExpenseRatio) is >= 5% and gets divided by 100.
-    """Verify the backstop clamp: a percent-scaled value in the fraction field (>= 5%) is divided by 100."""
+    """Verify the backstop clamp: a percent-scaled value in the fraction field (>= 5%) is divided by
+    100."""
     info = {"annualReportExpenseRatio": 0.09}
     md = _extract_etf_metadata("XYZ", info)
     assert md.expense_ratio == Decimal("0.0009")

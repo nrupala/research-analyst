@@ -81,13 +81,15 @@ class AgencyError(Exception):
     """Typed agency failure with an explicit retry policy."""
 
     def __init__(self, code: str, message: str, *, retryable: bool) -> None:
-        """Create an agency error carrying a machine-readable code, a human message, and whether the caller may retry."""
+        """Create an agency error carrying a machine-readable code, a human message, and whether the
+        caller may retry."""
         super().__init__(message)
         self.code = code
         self.retryable = retryable
 
     def as_dict(self) -> dict[str, Any]:
-        """Serialize this error to a dict of code, message, and retryable flag for the result envelope."""
+        """Serialize this error to a dict of code, message, and retryable flag for the result
+        envelope."""
         return {"code": self.code, "message": str(self), "retryable": self.retryable}
 
 
@@ -181,7 +183,9 @@ def report_hash(report: dict[str, Any]) -> str:
 
 
 def _validate_task(task: Any) -> dict[str, Any]:
-    """Validate an incoming OGSA task: it must be an object with id, targetAgent, action, and payload fields, an object payload, a served target agent, and a supported action; returns the task unchanged."""
+    """Validate an incoming OGSA task: it must be an object with id, targetAgent, action, and
+    payload fields, an object payload, a served target agent, and a supported action; returns the
+    task unchanged."""
     if not isinstance(task, dict):
         raise AgencyError(INVALID_TASK, "OGSA task must be a JSON object.", retryable=False)
     missing = [k for k in ("id", "targetAgent", "action", "payload") if task.get(k) is None]
@@ -228,7 +232,8 @@ def _legacy_payload_mapping(payload: dict[str, Any], warnings: list[str]) -> dic
 
 
 def _parse_report_type(value: Any) -> ReportType:
-    """Parse a report-type value into a ReportType, defaulting to comprehensive when unset and raising a non-retryable agency error listing the valid values otherwise."""
+    """Parse a report-type value into a ReportType, defaulting to comprehensive when unset and
+    raising a non-retryable agency error listing the valid values otherwise."""
     if value is None:
         return ReportType.COMPREHENSIVE
     try:
@@ -244,7 +249,8 @@ def _parse_report_type(value: Any) -> ReportType:
 
 
 def _parse_timeframe(value: Any) -> Timeframe:
-    """Parse a timeframe value into a Timeframe, defaulting to one year when unset and raising a non-retryable agency error listing the valid values otherwise."""
+    """Parse a timeframe value into a Timeframe, defaulting to one year when unset and raising a
+    non-retryable agency error listing the valid values otherwise."""
     if value is None:
         return Timeframe.ONE_YEAR
     try:
@@ -381,7 +387,8 @@ def _default_comparative() -> Any:
 
 
 async def _default_symbol_search(query: str) -> list[Any]:
-    """Search symbols with a throwaway market-data provider, closing the provider afterwards even when the search fails."""
+    """Search symbols with a throwaway market-data provider, closing the provider afterwards even
+    when the search fails."""
     from .providers.market_data import MarketDataProvider
 
     provider = MarketDataProvider()
@@ -487,7 +494,8 @@ def _error_result(
     request_id: str | None = None,
     status: str = "error",
 ) -> dict[str, Any]:
-    """Build the OGSA error result envelope for a failed task: task id, status, schema/audit output block, the serialized error, and a millisecond completion timestamp."""
+    """Build the OGSA error result envelope for a failed task: task id, status, schema/audit output
+    block, the serialized error, and a millisecond completion timestamp."""
     return {
         "taskId": task_id,
         "status": status,

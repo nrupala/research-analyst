@@ -62,7 +62,8 @@ def _profile(currency: str) -> CompanyProfile:
 
 
 def _fin(period: str) -> FinancialStatement:
-    """Build a financial-statement fixture for a fiscal year with round revenue, profit, margin, and ratio values."""
+    """Build a financial-statement fixture for a fiscal year with round revenue, profit, margin, and
+    ratio values."""
     return FinancialStatement(
         period=period,
         period_end_date=date(int(period[-4:]), 12, 31),
@@ -86,7 +87,8 @@ def _financials() -> list[FinancialStatement]:
 
 
 def _valuation() -> ValuationRange:
-    """Build a valuation-range fixture: current price 100 with one base-case scenario spanning 90 to 110."""
+    """Build a valuation-range fixture: current price 100 with one base-case scenario spanning 90 to
+    110."""
     scenario = ValuationScenario(
         scenario_type=next(iter(ScenarioType)),
         label="Base Case",
@@ -109,7 +111,8 @@ def _div() -> DividendAnalysis:
 
 
 def _txt(rv) -> str:
-    """Flatten a rendered visual to searchable text: its content (JSON re-serialized without ASCII escaping when applicable) plus its caption."""
+    """Flatten a rendered visual to searchable text: its content (JSON re-serialized without ASCII
+    escaping when applicable) plus its caption."""
     body = rv.content or ""
     if body.startswith("{"):
         try:
@@ -121,14 +124,16 @@ def _txt(rv) -> str:
 
 class TestVisualsCurrencyUSD:
     def test_financial_trends(self):
-        """Verify the USD financial-trends chart labels revenue in billions of dollars and uses no rupee sign."""
+        """Verify the USD financial-trends chart labels revenue in billions of dollars and uses no
+        rupee sign."""
         t = _txt(VisualEngine.svg_financial_trends(_financials(), "TEST"))
         assert "Revenue ($B)" in t
         assert "Revenue in billions USD" in t
         assert RUPEE not in t
 
     def test_scenario_valuation(self):
-        """Verify the USD scenario chart labels price in dollars and renders the 90–110 range with dollar signs."""
+        """Verify the USD scenario chart labels price in dollars and renders the 90–110 range with
+        dollar signs."""
         t = _txt(VisualEngine.svg_scenario_valuation(_valuation()))
         assert "Price ($)" in t
         assert "$90 \u2013 $110" in t  # em-dash range (Phase 3 presentation polish)
@@ -139,14 +144,16 @@ class TestVisualsCurrencyUSD:
         assert "Current price: $100.00." in _txt(VisualEngine.ascii_scenario_chart(_valuation()))
 
     def test_key_metrics(self):
-        """Verify the USD key-metrics table prices and sizes the company in dollars and uses no rupee sign."""
+        """Verify the USD key-metrics table prices and sizes the company in dollars and uses no
+        rupee sign."""
         t = _txt(VisualEngine.table_key_metrics(_profile("USD"), _financials(), 100.0, 20.0))
         assert "| **Current Price** | $100.00 |" in t
         assert "$2.5B" in t
         assert RUPEE not in t
 
     def test_peer_comparison(self):
-        """Verify the USD peer table heads market cap in billions of dollars and uses no rupee sign."""
+        """Verify the USD peer table heads market cap in billions of dollars and uses no rupee sign.
+        """
         peers = [Competitor(ticker="PR", name="Peer", market_cap=Decimal("5000000000"))]
         t = _txt(VisualEngine.table_peer_comparison("TEST", peers))
         assert "Mkt Cap ($B)" in t
@@ -154,13 +161,15 @@ class TestVisualsCurrencyUSD:
         assert RUPEE not in t
 
     def test_financial_summary(self):
-        """Verify the USD financial summary renders revenue in billions of dollars and no rupee sign."""
+        """Verify the USD financial summary renders revenue in billions of dollars and no rupee
+        sign."""
         t = _txt(VisualEngine.table_financial_summary(_financials()))
         assert "$1.00B" in t
         assert RUPEE not in t
 
     def test_dividend_summary(self):
-        """Verify the USD dividend summary shows the annual rate in dollars per share and no rupee sign."""
+        """Verify the USD dividend summary shows the annual rate in dollars per share and no rupee
+        sign."""
         t = _txt(VisualEngine.table_dividend_summary(_div()))
         assert "| **Annual Rate** | $2.50/share |" in t
         assert RUPEE not in t
@@ -174,14 +183,16 @@ class TestVisualsCurrencyUSD:
 
 class TestVisualsCurrencyINR:
     def test_financial_trends(self):
-        """Verify the INR financial-trends chart labels revenue in billions of rupees, with no dollar-billions label."""
+        """Verify the INR financial-trends chart labels revenue in billions of rupees, with no
+        dollar-billions label."""
         t = _txt(VisualEngine.svg_financial_trends(_financials(), "TEST", currency="INR"))
         assert f"Revenue ({RUPEE}B)" in t
         assert "Revenue in billions INR" in t
         assert "($B)" not in t
 
     def test_scenario_valuation(self):
-        """Verify the INR scenario chart labels price in rupees and renders the range with rupee signs."""
+        """Verify the INR scenario chart labels price in rupees and renders the range with rupee
+        signs."""
         t = _txt(VisualEngine.svg_scenario_valuation(_valuation(), currency="INR"))
         assert f"Price ({RUPEE})" in t
         assert f"{RUPEE}90 \u2013 {RUPEE}110" in t  # em-dash range (Phase 3 polish)

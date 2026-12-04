@@ -70,7 +70,8 @@ def test_parse_selic_range_takes_newest_not_first():
 
 
 def test_parse_all_future_is_missing_not_current():
-    """Verify a payload whose rows are all future-dated parses as missing, never as a current value."""
+    """Verify a payload whose rows are all future-dated parses as missing, never as a current value.
+    """
     future_only = [{"data": "04/11/2026", "valor": "13.75"}]
     assert parse_sgs_payload(future_only, today=TODAY) is None
 
@@ -82,7 +83,8 @@ def test_parse_ipca_and_ptax_goldens():
 
 
 def test_parse_skips_junk_and_disorder():
-    """Verify parsing skips null values and unparseable dates, tolerates out-of-order rows, and returns None for empty or non-list payloads."""
+    """Verify parsing skips null values and unparseable dates, tolerates out-of-order rows, and
+    returns None for empty or non-list payloads."""
     rows = [
         {"data": "15/10/2026", "valor": "5.0521"},
         {"data": "14/10/2026", "valor": None},
@@ -95,7 +97,8 @@ def test_parse_skips_junk_and_disorder():
 
 
 def _fake_fetch_factory(by_series):
-    """Build a fake BCB series fetcher serving the given per-series payloads, raising where a payload is an exception."""
+    """Build a fake BCB series fetcher serving the given per-series payloads, raising where a
+    payload is an exception."""
     def fake(base_url, series, recent):
         result = by_series[series]
         if isinstance(result, Exception):
@@ -145,7 +148,8 @@ def test_provider_degrades_per_series(monkeypatch):
 
 
 def test_population_fills_snapshot_as_fractions(monkeypatch):
-    """Verify first-source population fills the snapshot's BCB fields as fractions (FX as published) with the Banco Central provenance."""
+    """Verify first-source population fills the snapshot's BCB fields as fractions (FX as published)
+    with the Banco Central provenance."""
     monkeypatch.setattr(
         bcb,
         "_fetch_series",

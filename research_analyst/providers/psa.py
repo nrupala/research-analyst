@@ -89,7 +89,8 @@ class PsaMacro(BaseModel):
 
 
 def _variable(meta: dict[str, Any], code: str) -> dict[str, Any] | None:
-    """Return the metadata variable dict with the given code from a PxWeb table description, or None."""
+    """Return the metadata variable dict with the given code from a PxWeb table description, or
+    None."""
     for var in meta.get("variables", []):
         if isinstance(var, dict) and var.get("code") == code:
             found: dict[str, Any] = var
@@ -127,7 +128,8 @@ def _month_codes(meta: dict[str, Any], code: str) -> dict[str, int]:
 
 
 def _code_for_text(meta: dict[str, Any], code: str, needle: str) -> str | None:
-    """Find the value code whose display text contains the needle (case-insensitive) within a metadata variable, or None."""
+    """Find the value code whose display text contains the needle (case-insensitive) within a
+    metadata variable, or None."""
     var = _variable(meta, code)
     if var is None:
         return None
@@ -173,7 +175,8 @@ def parse_rows(
 
 
 def _get_json(base_url: str, path: str) -> dict[str, Any]:
-    """GET a PxWeb path and return the decoded JSON object (BOM-tolerant), with a 30-second timeout."""
+    """GET a PxWeb path and return the decoded JSON object (BOM-tolerant), with a 30-second timeout.
+    """
     req = urllib.request.Request(f"{base_url.rstrip('/')}/{path}", headers=_UA)
     with urllib.request.urlopen(req, timeout=30) as resp:
         data: dict[str, Any] = json.loads(resp.read().decode("utf-8-sig"))
@@ -183,7 +186,8 @@ def _get_json(base_url: str, path: str) -> dict[str, Any]:
 def _post_query(
     base_url: str, path: str, selections: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """POST a PxWeb selection query asking for JSON output and return the decoded response object."""
+    """POST a PxWeb selection query asking for JSON output and return the decoded response object.
+    """
     body = json.dumps(
         {"query": selections, "response": {"format": "json"}}
     ).encode()
@@ -206,7 +210,8 @@ class PsaProvider:
     """Async facade over PSA OpenSTAT (anonymous, PxWeb)."""
 
     def __init__(self, base_url: str | None = None) -> None:
-        """Create a PSA (PxWeb statistics API) provider rooted at the given base URL or the configured PSA endpoint."""
+        """Create a PSA (PxWeb statistics API) provider rooted at the given base URL or the
+        configured PSA endpoint."""
         self._base_url = (base_url or settings.market.psa_base_url).rstrip("/")
 
     async def _series(
@@ -215,7 +220,8 @@ class PsaProvider:
         fixed: list[tuple[str, str]],
         month_var: str,
     ) -> tuple[date, float] | None:
-        """Fetch a monthly series' latest value: resolve the newest year and the fixed dimension codes from table metadata, query that year, and parse the newest month's row."""
+        """Fetch a monthly series' latest value: resolve the newest year and the fixed dimension
+        codes from table metadata, query that year, and parse the newest month's row."""
         meta = await asyncio.to_thread(_get_json, self._base_url, table)
         newest = _newest_year(meta)
         months = _month_codes(meta, month_var)

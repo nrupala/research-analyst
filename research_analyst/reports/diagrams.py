@@ -66,7 +66,8 @@ def d2_business_model(
 
 
 def _join_nodes(items: list[str]) -> str:
-    """Join diagram node labels as quoted names separated by ampersands (a single item is just quoted)."""
+    """Join diagram node labels as quoted names separated by ampersands (a single item is just
+    quoted)."""
     if len(items) > 1:
         return " & ".join(f'"{s}"' for s in items)
     return f'"{items[0]}"'

@@ -40,12 +40,14 @@ from research_analyst.server import create_app
 
 class _BoomOrchestrator:
     async def run(self, request):  # noqa: ARG002
-        """Boom orchestrator run: always raise, so gate tests can tell admitted calls (500) from rejected ones."""
+        """Boom orchestrator run: always raise, so gate tests can tell admitted calls (500) from
+        rejected ones."""
         raise RuntimeError("STOP — pipeline must not run in gate tests")
 
 
 def _app(**kwargs):
-    """Build a test client with the boom orchestrator and the given key store and metering recorder."""
+    """Build a test client with the boom orchestrator and the given key store and metering recorder.
+    """
     store = kwargs.pop("key_store", None)
     metering = kwargs.pop("metering", None)
     app = create_app(orchestrator=_BoomOrchestrator(), key_store=store, metering=metering)
@@ -53,7 +55,8 @@ def _app(**kwargs):
 
 
 def _issue(entitlements):
-    """Create a key with the given entitlements on a fresh store, returning the store and raw key."""
+    """Create a key with the given entitlements on a fresh store, returning the store and raw key.
+    """
     store = KeyStore()
     _, raw = store.create("test", entitlements)
     return store, raw
@@ -62,14 +65,16 @@ def _issue(entitlements):
 def test_source_data_endpoint_retired():
     # Owner ruling 2026-10-15: source data is never sold or redistributed.
     # The endpoint is gone for everyone — keyed or not.
-    """Verify the retired source-data endpoint returns 404 for everyone (owner ruling: source data is never sold or redistributed)."""
+    """Verify the retired source-data endpoint returns 404 for everyone (owner ruling: source data
+    is never sold or redistributed)."""
     client = _app()
     r = client.post("/api/research/data", json={"ticker": "AAA"})
     assert r.status_code == 404
 
 
 def test_source_data_endpoint_retired_with_store_and_key():
-    """Verify the retired source-data endpoint stays 404 even with a key store configured and a valid key presented."""
+    """Verify the retired source-data endpoint stays 404 even with a key store configured and a
+    valid key presented."""
     store, raw = _issue({RA_PRO})
     client = _app(key_store=store)
     r = client.post(
@@ -81,7 +86,8 @@ def test_source_data_endpoint_retired_with_store_and_key():
 def test_public_research_open_when_only_store_configured():
     # H2 (2026-10-15): a KeyStore arms /api/usage only;
     # the free public endpoints must stay open (the UI carries no key).
-    """Verify configuring a key store alone does not gate the public research endpoint — the store arms /api/usage only, and the keyless UI keeps working."""
+    """Verify configuring a key store alone does not gate the public research endpoint — the store
+    arms /api/usage only, and the keyless UI keeps working."""
     store, _ = _issue({RA_PRO})
     client = _app(key_store=store)
     r = client.post("/api/research", json={"ticker": "AAA"})
@@ -89,7 +95,8 @@ def test_public_research_open_when_only_store_configured():
 
 
 def test_public_research_gated_in_legacy_paid_keys_mode(monkeypatch):
-    """Verify that in legacy paid-keys mode the public research endpoint requires a key (401 without) and admits a configured legacy key."""
+    """Verify that in legacy paid-keys mode the public research endpoint requires a key (401
+    without) and admits a configured legacy key."""
     from research_analyst import server as server_mod
 
     monkeypatch.setattr(server_mod.settings.billing, "paid_keys", ["legacy-1"])
@@ -113,7 +120,8 @@ def test_quant_gated_in_legacy_paid_keys_mode(monkeypatch):
 
 
 def test_usage_requires_key():
-    """Verify /api/usage requires a valid key, returns the key's entitlements, and never exposes the raw key."""
+    """Verify /api/usage requires a valid key, returns the key's entitlements, and never exposes the
+    raw key."""
     store, raw = _issue({RA_PRO})
     client = _app(key_store=store)
     assert client.get("/api/usage").status_code == 401
@@ -141,7 +149,9 @@ def test_usage_reflects_metered_calls():
 
 
 def test_white_label_footer_chrome_only():
-    """Verify white-label branding changes only footer chrome (org name, note, accent, no coffee link) while the disclaimer and compliance evidence stays, and the plain render keeps the house footer."""
+    """Verify white-label branding changes only footer chrome (org name, note, accent, no coffee
+    link) while the disclaimer and compliance evidence stays, and the plain render keeps the
+    house footer."""
     from research_analyst.comparative import ComparativeReport
 
     report = ComparativeReport(

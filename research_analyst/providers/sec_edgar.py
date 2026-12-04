@@ -123,7 +123,8 @@ class _TokenBucket:
     __slots__ = ("_rate", "_max_tokens", "_tokens", "_last_refill")
 
     def __init__(self, rate: float, max_tokens: float | None = None) -> None:
-        """Create a token bucket refilling at the given rate per second, starting full; capacity defaults to one second's worth of tokens."""
+        """Create a token bucket refilling at the given rate per second, starting full; capacity
+        defaults to one second's worth of tokens."""
         self._rate = rate
         self._max_tokens = max_tokens or rate
         self._tokens = self._max_tokens
@@ -165,7 +166,8 @@ class _LRUCache:
         return None
 
     def put(self, key: str, value: Any) -> None:
-        """Store a value under a key, evicting the least-recently used entry first when the cache is full."""
+        """Store a value under a key, evicting the least-recently used entry first when the cache is
+        full."""
         if key in self._cache:
             self._cache.move_to_end(key)
         else:
@@ -184,7 +186,8 @@ class SECEdgarProvider:
     """
 
     def __init__(self) -> None:
-        """Create an SEC EDGAR provider from the SEC settings, with a rate-limit token bucket, a 512-entry CIK cache, and a semaphore capping concurrent requests at five."""
+        """Create an SEC EDGAR provider from the SEC settings, with a rate-limit token bucket, a
+        512-entry CIK cache, and a semaphore capping concurrent requests at five."""
         self._cfg = settings.sec
         self._client: httpx.AsyncClient | None = None
         self._rate_limiter = _TokenBucket(rate=self._cfg.rate_limit_rps)
@@ -192,7 +195,8 @@ class SECEdgarProvider:
         self._semaphore = asyncio.Semaphore(5)  # Max 5 concurrent requests
 
     async def __aenter__(self) -> SECEdgarProvider:
-        """Open the provider's HTTP client with the configured SEC user agent and timeout, and return the provider."""
+        """Open the provider's HTTP client with the configured SEC user agent and timeout, and
+        return the provider."""
         self._client = httpx.AsyncClient(
             headers={"User-Agent": self._cfg.user_agent, "Accept": "application/json"},
             timeout=httpx.Timeout(self._cfg.request_timeout),

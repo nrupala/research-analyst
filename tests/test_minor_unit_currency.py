@@ -44,7 +44,8 @@ from research_analyst.providers.market_data import (
 
 
 def test_unit_helpers():
-    """Verify the minor-unit helpers: factor 100 for GBp/ZAc/ILA and 1 otherwise, the major-currency mapping with USD default, and value scaling that preserves None."""
+    """Verify the minor-unit helpers: factor 100 for GBp/ZAc/ILA and 1 otherwise, the major-currency
+    mapping with USD default, and value scaling that preserves None."""
     assert _minor_unit_factor("GBp") == 100
     assert _minor_unit_factor("ZAc") == 100
     assert _minor_unit_factor("ILA") == 100
@@ -70,7 +71,8 @@ class _NullCache:
 
 
 def _provider(monkeypatch, factor=100):
-    """Build a market-data provider with a null cache and a stubbed quote factor (100 by default, the minor-unit case)."""
+    """Build a market-data provider with a null cache and a stubbed quote factor (100 by default,
+    the minor-unit case)."""
     provider = MarketDataProvider()
     provider._cache = _NullCache()
 
@@ -82,7 +84,8 @@ def _provider(monkeypatch, factor=100):
 
 
 def test_price_series_scaled(monkeypatch):
-    """Verify a minor-unit price series is scaled to major units across OHLC and adjusted close, while volumes are not scaled."""
+    """Verify a minor-unit price series is scaled to major units across OHLC and adjusted close,
+    while volumes are not scaled."""
     provider = _provider(monkeypatch)
     idx = pd.to_datetime(["2026-10-12", "2026-10-13", "2026-10-14"])
     frame = pd.DataFrame(
@@ -109,7 +112,8 @@ def test_price_series_scaled(monkeypatch):
 
 
 def test_estimates_targets_scaled_eps_untouched(monkeypatch):
-    """Verify analyst price targets are scaled from the minor unit while per-share EPS estimates (already major) are untouched."""
+    """Verify analyst price targets are scaled from the minor unit while per-share EPS estimates
+    (already major) are untouched."""
     provider = _provider(monkeypatch)
 
     class _Stub:
@@ -134,7 +138,9 @@ def test_estimates_targets_scaled_eps_untouched(monkeypatch):
 
 
 def test_dividend_data_scales_quote_unit_fields_only(monkeypatch):
-    """Verify dividend data scales only the quote-unit fields (current price, per-payment history) to the major unit, relabels the currency, and leaves yfinance's already-major info fields untouched."""
+    """Verify dividend data scales only the quote-unit fields (current price, per-payment history)
+    to the major unit, relabels the currency, and leaves yfinance's already-major info fields
+    untouched."""
     provider = _provider(monkeypatch)
 
     class _Stub:
@@ -166,7 +172,8 @@ def test_dividend_data_scales_quote_unit_fields_only(monkeypatch):
 
 
 def test_profile_speaks_major_currency(monkeypatch):
-    """Verify a company profile reports the major currency (GBP, not GBp) for a minor-unit listing."""
+    """Verify a company profile reports the major currency (GBP, not GBp) for a minor-unit listing.
+    """
     provider = _provider(monkeypatch, factor=1)
 
     class _Stub:

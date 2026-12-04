@@ -53,7 +53,8 @@ def _profile():
 
 
 def _peers():
-    """Build the four-competitor fixture set (MSFT, NVDA, ORCL, CRM) with margins, growth, leverage, and P/E values."""
+    """Build the four-competitor fixture set (MSFT, NVDA, ORCL, CRM) with margins, growth, leverage,
+    and P/E values."""
     return [
         Competitor(ticker="MSFT", name="Microsoft", market_cap=2_800_000_000_000,
                    gross_margin=0.69, operating_margin=0.42, roe=0.38,
@@ -71,7 +72,8 @@ def _peers():
 
 
 def _fundamental():
-    """Build a fundamental-metrics namespace fixture (margins, ROE, ROIC, growth, leverage) for the target company."""
+    """Build a fundamental-metrics namespace fixture (margins, ROE, ROIC, growth, leverage) for the
+    target company."""
     return SimpleNamespace(
         gross_margin_latest=0.44,
         operating_margin_latest=0.30,
@@ -84,7 +86,8 @@ def _fundamental():
 
 
 def test_curated_peer_map_known_sector():
-    """Verify the curated peer map returns at least three candidates including MSFT for Technology."""
+    """Verify the curated peer map returns at least three candidates including MSFT for Technology.
+    """
     peers = _sector_peer_candidates("Technology")
     assert len(peers) >= 3
     assert "MSFT" in peers
@@ -96,7 +99,8 @@ def test_curated_peer_map_unknown_sector_is_empty():
 
 
 def test_target_metrics_populated_from_fundamental():
-    """Verify the competitor engine populates the target's landscape metrics from its fundamentals and ranks metrics against peers."""
+    """Verify the competitor engine populates the target's landscape metrics from its fundamentals
+    and ranks metrics against peers."""
     engine = CompetitorEngine()
     result = engine.analyze(_profile(), _peers(), fundamental=_fundamental())
     assert len(result.rankings) > 0
@@ -107,7 +111,8 @@ def test_target_metrics_populated_from_fundamental():
 
 
 def test_rankings_empty_without_fundamental():
-    """Verify without target fundamentals, metrics that need the target's own values are not ranked."""
+    """Verify without target fundamentals, metrics that need the target's own values are not ranked.
+    """
     engine = CompetitorEngine()
     result = engine.analyze(_profile(), _peers())
     ranked = {r.metric for r in result.rankings}
@@ -115,7 +120,8 @@ def test_rankings_empty_without_fundamental():
 
 
 def test_no_peers_emits_honest_gap():
-    """Verify with no peers the competitor analysis has no rankings and records an honest competitive-analysis-unavailable gap."""
+    """Verify with no peers the competitor analysis has no rankings and records an honest
+    competitive-analysis-unavailable gap."""
     engine = CompetitorEngine()
     result = engine.analyze(_profile(), [], fundamental=_fundamental())
     assert result.rankings == []
@@ -123,7 +129,8 @@ def test_no_peers_emits_honest_gap():
 
 
 def test_fred_observations_parsing_skips_missing():
-    """Verify FRED observation parsing skips missing ('.') values and keeps the dated numeric observations in order."""
+    """Verify FRED observation parsing skips missing ('.') values and keeps the dated numeric
+    observations in order."""
     payload = {"observations": [
         {"date": "2026-06-01", "value": "322.0"},
         {"date": "2026-05-01", "value": "."},

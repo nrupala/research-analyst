@@ -64,7 +64,8 @@ def _today() -> str:
 
 
 def _log_entries(directory) -> list[dict]:
-    """Read today's request-log JSONL entries from a telemetry directory (empty list when no log file exists)."""
+    """Read today's request-log JSONL entries from a telemetry directory (empty list when no log
+    file exists)."""
     path = directory / f"requests-{_today()}.jsonl"
     if not path.exists():
         return []
@@ -77,7 +78,8 @@ def _log_entries(directory) -> list[dict]:
 
 
 def test_request_log_line_content_rules(tmp_path):
-    """Verify a request log line carries exactly the six allowed fields (timestamp, route, method, status, milliseconds, key id) with the recorded values."""
+    """Verify a request log line carries exactly the six allowed fields (timestamp, route, method,
+    status, milliseconds, key id) with the recorded values."""
     rec = TelemetryRecorder(directory=tmp_path)
     rec.record_request(
         route="/api/research", method="POST", status=200,
@@ -93,7 +95,8 @@ def test_request_log_line_content_rules(tmp_path):
 
 
 def test_aggregates_and_summary(tmp_path):
-    """Verify the summary aggregates requests by route and status class, route duration averages, pipeline timings, cache hit rate, and error counts."""
+    """Verify the summary aggregates requests by route and status class, route duration averages,
+    pipeline timings, cache hit rate, and error counts."""
     rec = TelemetryRecorder(directory=tmp_path)
     rec.record_request(route="/api/research", method="POST", status=200,
                        duration_ms=100.0, key_id="anonymous")
@@ -119,7 +122,8 @@ def test_aggregates_and_summary(tmp_path):
 
 
 def test_persistence_round_trip(tmp_path):
-    """Verify recorded telemetry flushes to disk and a fresh recorder over the same directory sees the same totals."""
+    """Verify recorded telemetry flushes to disk and a fresh recorder over the same directory sees
+    the same totals."""
     rec = TelemetryRecorder(directory=tmp_path)
     rec.record_cache(True)
     rec.record_request(route="/api/health", method="GET", status=200,
@@ -145,7 +149,8 @@ def test_prune_drops_days_outside_retention(tmp_path):
 
 
 def test_in_memory_recorder_without_directory():
-    """Verify a recorder without a directory works purely in memory (cache misses and timings still aggregate)."""
+    """Verify a recorder without a directory works purely in memory (cache misses and timings still
+    aggregate)."""
     rec = TelemetryRecorder(directory=None)
     rec.record_cache(False)
     rec.record_timing("research_pipeline", wall_ms=10.0, cpu_ms=5.0)
@@ -161,7 +166,8 @@ def test_in_memory_recorder_without_directory():
 
 
 def _make_response(ticker: str) -> ResearchResponse:
-    """Build a complete canned research response fixture (report, valuation, risk, allocation, dividend) for the good orchestrator."""
+    """Build a complete canned research response fixture (report, valuation, risk, allocation,
+    dividend) for the good orchestrator."""
     scenario = ValuationScenario(
         scenario_type=ScenarioType.BASE,
         label="Base Case",
@@ -218,14 +224,16 @@ class _BoomOrchestrator:
 
 
 def _client(tmp_path, orchestrator, store=None):
-    """Build a test client wired to a telemetry recorder in a temp directory, plus the given orchestrator and optional key store."""
+    """Build a test client wired to a telemetry recorder in a temp directory, plus the given
+    orchestrator and optional key store."""
     recorder = TelemetryRecorder(directory=tmp_path)
     app = create_app(orchestrator=orchestrator, key_store=store, telemetry=recorder)
     return TestClient(app, raise_server_exceptions=False), recorder
 
 
 def test_valid_key_logs_record_id_never_raw_key(tmp_path):
-    """Verify an admitted request logs the key's record id — the raw key never appears anywhere in the log file."""
+    """Verify an admitted request logs the key's record id — the raw key never appears anywhere in
+    the log file."""
     store = KeyStore()
     record, raw = store.create("api", {API_ACCESS}, plan="api_pro")
     client, _ = _client(tmp_path, _BoomOrchestrator(), store=store)
@@ -251,7 +259,8 @@ def test_invalid_key_logs_invalid_never_raw_key(tmp_path):
 
 
 def test_anonymous_request_and_pipeline_error_counted(tmp_path):
-    """Verify an anonymous request logs key_id anonymous and its pipeline failure is counted as a route error and a 5xx."""
+    """Verify an anonymous request logs key_id anonymous and its pipeline failure is counted as a
+    route error and a 5xx."""
     client, recorder = _client(tmp_path, _BoomOrchestrator())
     resp = client.post("/api/research", json={"ticker": "AAA"})
     assert resp.status_code == 500
@@ -263,7 +272,8 @@ def test_anonymous_request_and_pipeline_error_counted(tmp_path):
 
 
 def test_research_run_records_timing_and_cache(tmp_path):
-    """Verify two identical research calls record one pipeline timing run, one cache miss, and one cache hit."""
+    """Verify two identical research calls record one pipeline timing run, one cache miss, and one
+    cache hit."""
     client, recorder = _client(tmp_path, _GoodOrchestrator())
     assert client.post("/api/research", json={"ticker": "AAA"}).status_code == 200
     assert client.post("/api/research", json={"ticker": "AAA"}).status_code == 200
@@ -286,7 +296,8 @@ def test_summary_endpoint_dormant_without_admin_key(tmp_path):
 
 
 def test_summary_endpoint_requires_admin_key(tmp_path, monkeypatch):
-    """Verify the summary endpoint requires the admin key (401 without or with a wrong one), serves the summary with it, and rejects a malformed day parameter with 400."""
+    """Verify the summary endpoint requires the admin key (401 without or with a wrong one), serves
+    the summary with it, and rejects a malformed day parameter with 400."""
     monkeypatch.setattr(settings.telemetry, "admin_key", "test-admin")
     client, _ = _client(tmp_path, _BoomOrchestrator())
     assert client.get("/api/telemetry/summary").status_code == 401

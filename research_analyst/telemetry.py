@@ -73,7 +73,8 @@ class TelemetryRecorder:
     def __init__(
         self, directory: str | Path | None = None, retention_days: int = 90
     ) -> None:
-        """Create a telemetry store with an optional persistence directory and a retention window (at least one day); existing aggregates are loaded and old log files pruned."""
+        """Create a telemetry store with an optional persistence directory and a retention window
+        (at least one day); existing aggregates are loaded and old log files pruned."""
         self._dir = Path(directory) if directory else None
         self._retention_days = max(1, retention_days)
         self._lock = threading.RLock()
@@ -156,7 +157,8 @@ class TelemetryRecorder:
             self._mark_dirty()
 
     def record_cache(self, hit: bool) -> None:
-        """Record one cache hit or miss in today's cache aggregate and mark the store dirty for the next flush."""
+        """Record one cache hit or miss in today's cache aggregate and mark the store dirty for the
+        next flush."""
         day = _today()
         with self._lock:
             cache = self._agg["cache"].setdefault(day, {"hits": 0, "misses": 0})
@@ -164,7 +166,8 @@ class TelemetryRecorder:
             self._mark_dirty()
 
     def record_error(self, route: str, exc_type: str) -> None:
-        """Record one error in today's error aggregate under its route and exception type, and mark the store dirty for the next flush."""
+        """Record one error in today's error aggregate under its route and exception type, and mark
+        the store dirty for the next flush."""
         day = _today()
         with self._lock:
             err = self._agg["errors"].setdefault(day, {})
@@ -218,11 +221,13 @@ class TelemetryRecorder:
     # -- persistence ----------------------------------------------------
 
     def _path(self) -> Path | None:
-        """Return the aggregate file path (telemetry.json inside the store directory), or None for an in-memory store."""
+        """Return the aggregate file path (telemetry.json inside the store directory), or None for
+        an in-memory store."""
         return (self._dir / "telemetry.json") if self._dir is not None else None
 
     def _load(self) -> None:
-        """Load persisted daily aggregates from telemetry.json, replacing each known section when the file holds a dict for it, then prune out-of-retention days."""
+        """Load persisted daily aggregates from telemetry.json, replacing each known section when
+        the file holds a dict for it, then prune out-of-retention days."""
         path = self._path()
         if path is None or not path.exists():
             return
@@ -248,7 +253,8 @@ class TelemetryRecorder:
                     del section[day]
 
     def _prune_logs(self) -> None:
-        """Delete per-day request JSONL log files older than the retention window; failures are logged, not raised."""
+        """Delete per-day request JSONL log files older than the retention window; failures are
+        logged, not raised."""
         if self._dir is None:
             return
         cutoff = (
@@ -277,7 +283,8 @@ class TelemetryRecorder:
             self._save()
 
     def _save(self) -> None:
-        """Persist the daily aggregates to telemetry.json via a temporary file replaced over the target, and reset the dirty counter and flush timer."""
+        """Persist the daily aggregates to telemetry.json via a temporary file replaced over the
+        target, and reset the dirty counter and flush timer."""
         path = self._path()
         self._dirty = 0
         self._last_save = time.monotonic()

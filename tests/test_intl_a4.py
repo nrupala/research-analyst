@@ -27,7 +27,8 @@ def m(sym, name="", qt="EQUITY", score=1.0):
 
 
 def test_explicit_suffix_resolves_without_search():
-    """Verify a ticker with an explicit exchange suffix resolves directly (normalized, with market and currency) without any search."""
+    """Verify a ticker with an explicit exchange suffix resolves directly (normalized, with market
+    and currency) without any search."""
     r = resolve_subject("reliance.ns", [])
     assert r.status == "resolved" and r.resolved.symbol == "RELIANCE.NS"
     assert r.resolved.market == "IN" and r.resolved.currency == "INR"
@@ -42,7 +43,8 @@ def test_exact_symbol_resolves():
 
 
 def test_exact_name_resolves():
-    """Verify an exact company-name match resolves to its primary listing over a foreign duplicate."""
+    """Verify an exact company-name match resolves to its primary listing over a foreign duplicate.
+    """
     r = resolve_subject(
         "Microsoft Corporation",
         [m("MSFT", "Microsoft Corporation", score=9), m("MSF.DE", "Microsoft XETRA", score=3)],
@@ -66,7 +68,8 @@ def test_dominant_resolves():
 
 
 def test_cross_exchange_is_ambiguous():
-    """Verify the same company on two exchanges (NSE and BSE) resolves as ambiguous with both candidates, never a silent pick."""
+    """Verify the same company on two exchanges (NSE and BSE) resolves as ambiguous with both
+    candidates, never a silent pick."""
     r = resolve_subject(
         "reliance industries",
         [

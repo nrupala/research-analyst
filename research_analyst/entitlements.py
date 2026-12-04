@@ -110,7 +110,8 @@ KEY_KINDS = frozenset({KEY_KIND_CUSTOMER, KEY_KIND_INTERNAL})
 
 
 def _hash_key(raw_key: str) -> str:
-    """Return the SHA-256 hex digest of a raw API key; only this digest is stored or compared, never the raw key."""
+    """Return the SHA-256 hex digest of a raw API key; only this digest is stored or compared, never
+    the raw key."""
     return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
@@ -137,7 +138,8 @@ class APIKeyRecord:
     kind: str = KEY_KIND_CUSTOMER
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize this API key record to a plain dict for JSON persistence, with entitlements sorted for stable output."""
+        """Serialize this API key record to a plain dict for JSON persistence, with entitlements
+        sorted for stable output."""
         return {
             "key_id": self.key_id,
             "key_hash": self.key_hash,
@@ -160,7 +162,8 @@ class APIKeyRecord:
         # toward the toll, never away from it.
         """Rebuild an API key record from its persisted dict form.
 
-        A missing or unrecognized kind reads as customer, so the record class fails toward the toll, never away from it.
+        A missing or unrecognized kind reads as customer, so the record class fails toward the toll,
+        never away from it.
         """
         kind = d.get("kind") or KEY_KIND_CUSTOMER
         if kind not in KEY_KINDS:
@@ -193,7 +196,8 @@ class KeyStore:
     """
 
     def __init__(self, path: Path | str | None = None) -> None:
-        """Create a key store, optionally backed by a JSON file at path; an existing file is loaded and its mtime remembered for reload checks."""
+        """Create a key store, optionally backed by a JSON file at path; an existing file is loaded
+        and its mtime remembered for reload checks."""
         self._path = Path(path) if path else None
         self._by_hash: dict[str, APIKeyRecord] = {}
         self._by_id: dict[str, APIKeyRecord] = {}
@@ -205,7 +209,8 @@ class KeyStore:
 
     # -- freshness ---------------------------------------------------------
     def _stat_mtime_ns(self) -> int | None:
-        """Return the backing file's mtime in nanoseconds, or None when there is no file or it cannot be stat'ed."""
+        """Return the backing file's mtime in nanoseconds, or None when there is no file or it
+        cannot be stat'ed."""
         if not self._path:
             return None
         try:
@@ -214,7 +219,8 @@ class KeyStore:
             return None
 
     def _sync_mtime(self) -> None:
-        """Record the backing file's current mtime as the last-seen value used by the reload check."""
+        """Record the backing file's current mtime as the last-seen value used by the reload check.
+        """
         self._file_mtime_ns = self._stat_mtime_ns()
 
     def _maybe_reload(self) -> None:
@@ -300,7 +306,8 @@ class KeyStore:
 
     def _find_by_digest(self, digest: str) -> APIKeyRecord | None:
         # Constant-time comparison against stored hashes.
-        """Find the record whose stored hash matches digest, comparing with hmac.compare_digest so lookup time does not leak hash contents."""
+        """Find the record whose stored hash matches digest, comparing with hmac.compare_digest so
+        lookup time does not leak hash contents."""
         for stored_hash, record in self._by_hash.items():
             if hmac.compare_digest(stored_hash, digest):
                 return record
@@ -308,7 +315,8 @@ class KeyStore:
 
     # -- revocation ----------------------------------------------------------
     def revoke(self, key_id: str) -> bool:
-        """Revoke the key with the given id, stamping the UTC revocation time and persisting; returns False when the key is unknown or already revoked."""
+        """Revoke the key with the given id, stamping the UTC revocation time and persisting;
+        returns False when the key is unknown or already revoked."""
         self._maybe_reload()
         with self._lock:
             record = self._by_id.get(key_id)
@@ -321,7 +329,8 @@ class KeyStore:
         return True
 
     def get(self, key_id: str) -> APIKeyRecord | None:
-        """Return the record for key_id after a possible reload from disk, or None when no such key exists."""
+        """Return the record for key_id after a possible reload from disk, or None when no such key
+        exists."""
         self._maybe_reload()
         return self._by_id.get(key_id)
 
@@ -348,7 +357,8 @@ class KeyStore:
 
     # -- persistence (hashes only) -------------------------------------------
     def _load(self) -> None:
-        """Load key records from the backing JSON file into the by-hash and by-id indexes; unreadable files and malformed records are skipped with a warning."""
+        """Load key records from the backing JSON file into the by-hash and by-id indexes;
+        unreadable files and malformed records are skipped with a warning."""
         try:
             assert self._path is not None  # narrowed for mypy; caught below if unset
             data = json.loads(self._path.read_text(encoding="utf-8"))
@@ -364,7 +374,8 @@ class KeyStore:
             self._by_id[record.key_id] = record
 
     def _save(self) -> None:
-        """Persist all key records to the backing JSON file and refresh the remembered mtime; failures are logged, not raised."""
+        """Persist all key records to the backing JSON file and refresh the remembered mtime;
+        failures are logged, not raised."""
         if not self._path:
             return
         try:
@@ -437,7 +448,8 @@ class MeteringRecorder:
     def __init__(
         self, sink: MeterSink | None = None, path: str | Path | None = None
     ) -> None:
-        """Create a usage meter with an optional sink callback and optional JSON persistence path, loading any saved counters."""
+        """Create a usage meter with an optional sink callback and optional JSON persistence path,
+        loading any saved counters."""
         self._counts: dict[tuple[str, str, str], int] = {}
         self._internal_counts: dict[tuple[str, str, str], int] = {}
         self._sink = sink or (lambda key_id, endpoint, day: None)
@@ -446,13 +458,15 @@ class MeteringRecorder:
             self._load()
 
     def _bucket(self, kind: str) -> dict[tuple[str, str, str], int]:
-        """Return the counter dict for a key kind: the internal bucket for internal keys, the customer bucket otherwise."""
+        """Return the counter dict for a key kind: the internal bucket for internal keys, the
+        customer bucket otherwise."""
         return (
             self._internal_counts if kind == KEY_KIND_INTERNAL else self._counts
         )
 
     def _load(self) -> None:
-        """Load persisted usage counters, dropping entries older than 92 days and any malformed compound keys or counts."""
+        """Load persisted usage counters, dropping entries older than 92 days and any malformed
+        compound keys or counts."""
         assert self._path is not None
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
@@ -476,7 +490,8 @@ class MeteringRecorder:
                     continue
 
     def _save(self) -> None:
-        """Persist usage counters to JSON via a temporary file replaced over the target, so a crash cannot leave a half-written file."""
+        """Persist usage counters to JSON via a temporary file replaced over the target, so a crash
+        cannot leave a half-written file."""
         if self._path is None:
             return
         data = {
@@ -541,12 +556,14 @@ class MeteringRecorder:
     def total_requests(
         self, key_id: str, day: str | None = None, *, kind: str = KEY_KIND_CUSTOMER
     ) -> int:
-        """Return the total metered requests for a key on one day (today by default) across all endpoints, for the given key kind."""
+        """Return the total metered requests for a key on one day (today by default) across all
+        endpoints, for the given key kind."""
         return sum(self.usage(key_id, day=day, kind=kind).values())
 
     @staticmethod
     def current_month_utc() -> str:
-        """Return the current UTC month as a YYYY-MM string, the month bucket used for allowance checks."""
+        """Return the current UTC month as a YYYY-MM string, the month bucket used for allowance
+        checks."""
         return datetime.now(UTC).strftime("%Y-%m")
 
     def month_usage(
@@ -563,7 +580,8 @@ class MeteringRecorder:
     def month_total(
         self, key_id: str, month: str | None = None, *, kind: str = KEY_KIND_CUSTOMER
     ) -> int:
-        """Return the total metered requests for a key in one month (the current month by default) across all endpoints, for the given key kind."""
+        """Return the total metered requests for a key in one month (the current month by default)
+        across all endpoints, for the given key kind."""
         return sum(self.month_usage(key_id, month=month, kind=kind).values())
 
     def day_totals(
@@ -613,7 +631,8 @@ class WhiteLabelProfile:
     accent_color: str = ""  # CSS accent override, e.g. "#0b5fff"
 
     def is_active(self) -> bool:
-        """Return True when any white-label field is set (org name, prepared-on URL, footer note, accent colour) or the support link is hidden."""
+        """Return True when any white-label field is set (org name, prepared-on URL, footer note,
+        accent colour) or the support link is hidden."""
         return bool(
             self.org_name
             or self.prepared_on_url

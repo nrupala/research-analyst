@@ -51,7 +51,8 @@ class _BoomOrchestrator:
 
 
 def _sign(payload: bytes, secret: str = WH_SECRET, ts: int | None = None) -> str:
-    """Compute a Stripe webhook signature header (t=timestamp, v1=HMAC-SHA256 of timestamp.payload) for a payload and secret."""
+    """Compute a Stripe webhook signature header (t=timestamp, v1=HMAC-SHA256 of timestamp.payload)
+    for a payload and secret."""
     ts = int(time.time()) if ts is None else ts
     sig = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
     return f"t={ts},v1={sig}"
@@ -63,7 +64,8 @@ def _event(event_type: str, obj: dict, event_id: str = "evt_1") -> bytes:
 
 
 def _completed(session: str = "cs_test_123", plan: str = "api_pro") -> bytes:
-    """Build a signed-form checkout.session.completed event payload for a paid session on the given plan."""
+    """Build a signed-form checkout.session.completed event payload for a paid session on the given
+    plan."""
     return _event(
         "checkout.session.completed",
         {
@@ -78,7 +80,8 @@ def _completed(session: str = "cs_test_123", plan: str = "api_pro") -> bytes:
 
 @pytest.fixture()
 def billing(monkeypatch):
-    """Fixture wiring the billing settings (test secret key, webhook secret, four plan price ids) and returning a test client plus its key and grant stores."""
+    """Fixture wiring the billing settings (test secret key, webhook secret, four plan price ids)
+    and returning a test client plus its key and grant stores."""
     monkeypatch.setattr(settings.billing, "stripe_secret_key", API_SECRET)
     monkeypatch.setattr(settings.billing, "stripe_webhook_secret", WH_SECRET)
     monkeypatch.setattr(settings.billing, "stripe_price_app_pro", "price_app_pro")
@@ -92,7 +95,8 @@ def billing(monkeypatch):
 
 
 def _post_event(client: TestClient, payload: bytes, secret: str = WH_SECRET):
-    """POST a webhook payload to /api/billing/webhook with a valid Stripe-Signature header for the given secret."""
+    """POST a webhook payload to /api/billing/webhook with a valid Stripe-Signature header for the
+    given secret."""
     headers = {"Stripe-Signature": _sign(payload, secret)}
     return client.post("/api/billing/webhook", content=payload, headers=headers)
 
@@ -128,7 +132,8 @@ class TestSignature:
 
 class TestGrantClaimLifecycle:
     def test_completed_then_claim_mints_once(self, billing):
-        """Verify a completed checkout records a grant, and claiming it mints exactly one API key with the plan's entitlements, allowance, and subscription link; a second claim gets 409."""
+        """Verify a completed checkout records a grant, and claiming it mints exactly one API key
+        with the plan's entitlements, allowance, and subscription link; a second claim gets 409."""
         client, keys, _grants = billing
         resp = _post_event(client, _completed())
         assert resp.status_code == 200
@@ -155,7 +160,8 @@ class TestGrantClaimLifecycle:
         assert resp.status_code == 404
 
     def test_duplicate_completed_is_idempotent(self, billing):
-        """Verify delivering the same completed event twice records one grant and the claim still succeeds."""
+        """Verify delivering the same completed event twice records one grant and the claim still
+        succeeds."""
         client, _keys, grants = billing
         _post_event(client, _completed())
         resp = _post_event(client, _completed(), )
@@ -165,7 +171,8 @@ class TestGrantClaimLifecycle:
         assert claim.status_code == 200
 
     def test_unknown_plan_records_nothing(self, billing):
-        """Verify a completed checkout for an unknown plan records no grant and reports the unknown-plan outcome."""
+        """Verify a completed checkout for an unknown plan records no grant and reports the
+        unknown-plan outcome."""
         client, _keys, grants = billing
         resp = _post_event(client, _completed(plan="platinum"))
         assert resp.json()["outcome"] == "unknown-plan"
@@ -191,7 +198,8 @@ class TestGrantClaimLifecycle:
     def test_webhook_arms_on_webhook_secret_alone(self, billing, monkeypatch):
         # The secret key only creates checkout sessions; receiving and
         # acting on signed webhooks needs just the webhook secret.
-        """Verify the webhook endpoint works with only the webhook secret configured — the API secret key is not needed to receive events."""
+        """Verify the webhook endpoint works with only the webhook secret configured — the API
+        secret key is not needed to receive events."""
         client, _keys, grants = billing
         monkeypatch.setattr(settings.billing, "stripe_secret_key", "")
         resp = _post_event(client, _completed())
@@ -206,7 +214,8 @@ class TestGrantClaimLifecycle:
         assert grants.get("cs_test_123") is None
 
     def test_cancellation_revokes_key(self, billing):
-        """Verify a subscription-deleted event revokes the key minted from that subscription (it no longer verifies)."""
+        """Verify a subscription-deleted event revokes the key minted from that subscription (it no
+        longer verifies)."""
         client, keys, _grants = billing
         _post_event(client, _completed())
         claim = client.get("/api/billing/claim", params={"session_id": "cs_test_123"})
@@ -236,7 +245,8 @@ class TestGrantClaimLifecycle:
         assert record.monthly_call_allowance == 1_000_000
 
     def test_app_plan_grants_ra_pro(self, billing):
-        """Verify claiming an app-plan purchase mints a key with the RA Pro entitlement and no call allowance."""
+        """Verify claiming an app-plan purchase mints a key with the RA Pro entitlement and no call
+        allowance."""
         client, keys, _grants = billing
         _post_event(client, _completed(session="cs_app", plan="app_pro"))
         raw = client.get("/api/billing/claim", params={"session_id": "cs_app"}).json()["api_key"]
@@ -261,7 +271,8 @@ class TestDormantAndCheckout:
         assert client.post("/api/billing/checkout", json={"plan": "platinum"}).status_code == 400
 
     def test_checkout_returns_session_url(self, billing, monkeypatch):
-        """Verify checkout creation returns the Stripe session URL for the requested plan's price."""
+        """Verify checkout creation returns the Stripe session URL for the requested plan's price.
+        """
         client, _keys, _grants = billing
 
         def fake_create(**kwargs):
@@ -276,7 +287,8 @@ class TestDormantAndCheckout:
 
 class TestGrantStorePersistence:
     def test_round_trip(self, tmp_path):
-        """Verify a grant store persists to disk: a recorded grant reloads, claims once, and a second claim returns None."""
+        """Verify a grant store persists to disk: a recorded grant reloads, claims once, and a
+        second claim returns None."""
         from research_analyst.stripe_billing import Grant
 
         path = tmp_path / "grants.json"

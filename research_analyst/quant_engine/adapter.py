@@ -76,7 +76,8 @@ def missing_series_inputs(series: StatementSeries) -> list[str]:
 
 
 def _to_float(value: Decimal | float | int | None) -> float | None:
-    """Convert a Decimal, float, or int to float, treating None, unconvertible values, NaN, and infinities as missing (None)."""
+    """Convert a Decimal, float, or int to float, treating None, unconvertible values, NaN, and
+    infinities as missing (None)."""
     if value is None:
         return None
     try:

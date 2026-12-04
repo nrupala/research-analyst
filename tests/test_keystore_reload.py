@@ -18,12 +18,14 @@ def _settle() -> None:
     # Filesystems may share an mtime tick between two fast writes; the
     # store keys freshness on st_mtime_ns, so a tiny pause guarantees
     # the second write lands on a distinguishable timestamp.
-    """Pause briefly so a second write to the key file lands on a distinguishable mtime tick (the store keys freshness on st_mtime_ns)."""
+    """Pause briefly so a second write to the key file lands on a distinguishable mtime tick (the
+    store keys freshness on st_mtime_ns)."""
     time.sleep(0.01)
 
 
 def test_cross_process_mint_becomes_visible(tmp_path: Path) -> None:
-    """Verify a key minted by another process over the same file becomes visible to the long-lived store's next verify."""
+    """Verify a key minted by another process over the same file becomes visible to the long-lived
+    store's next verify."""
     path = tmp_path / "keys.json"
     server = KeyStore(path)  # the long-lived serving process
     minter = KeyStore(path)  # e.g. the webhook process
@@ -36,7 +38,8 @@ def test_cross_process_mint_becomes_visible(tmp_path: Path) -> None:
 
 
 def test_cross_process_revoke_is_honored_on_next_verify(tmp_path: Path) -> None:
-    """Verify a revocation written by another process is honored on the serving store's next verify."""
+    """Verify a revocation written by another process is honored on the serving store's next verify.
+    """
     path = tmp_path / "keys.json"
     minter = KeyStore(path)
     record, raw = minter.create("buyer-2", {RA_PRO})
