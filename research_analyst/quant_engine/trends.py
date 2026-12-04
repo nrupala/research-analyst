@@ -24,7 +24,7 @@ missing data propagates as None, never 0, never NaN. Zero dependencies.
 
 Ported from quant/src/trends.ts.
 """
-# Module: research_analyst/quant_engine/trends.py | Version: 0.1.0 | Updated: 2026-09-28
+# Module: research_analyst/quant_engine/trends.py | Version: 0.2.0 | Updated: 2026-12-02
 
 from __future__ import annotations
 
@@ -270,3 +270,44 @@ def flattery(
     else:
         interpretation = "per-share and total growth are aligned"
     return FlatteryResult(gap_pts=gap_pts, interpretation=interpretation)
+
+# ---------------------------------------------------------------------------
+# Wave 1 addition (2026-12-02): E5 mean reversion toward a target (an
+# industry median when the caller has one, else a labelled own-history
+# median). Drafted with DeepSeek, reviewed by the build lane.
+# ---------------------------------------------------------------------------
+
+
+def mean_reversion_path(
+    current: float | None,
+    target: float | None,
+    years: int,
+    half_life_years: float | None,
+) -> list[float] | None:
+    """Exponential mean-reversion path from ``current`` toward ``target``.
+
+    Formula: v_t = target + (current − target) × 0.5 ** (t / half_life),
+    for t = 1..years — after one half-life the remaining gap to the
+    target has halved. Used to fade margins and growth rates toward an
+    industry median (E5) instead of extrapolating today's level forever.
+
+    Source: discrete exponential decay, the deterministic skeleton of
+    Ornstein–Uhlenbeck mean reversion (Uhlenbeck & Ornstein, 1930);
+    applied to fundamental forecasting in Damodaran, *Investment
+    Valuation*.
+
+    Null semantics: None when any input is None or non-finite, when
+    years is not a positive int (bools are not ints), or when
+    half_life_years ≤ 0.
+    """
+    for v in (current, target, half_life_years):
+        if v is None or isinstance(v, bool) or not math.isfinite(v):
+            return None
+    if not isinstance(years, int) or isinstance(years, bool) or years < 1:
+        return None
+    hl = float(half_life_years)  # type: ignore[arg-type]
+    if hl <= 0.0:
+        return None
+    c = float(current)  # type: ignore[arg-type]
+    tgt = float(target)  # type: ignore[arg-type]
+    return [tgt + (c - tgt) * (0.5 ** (i / hl)) for i in range(1, years + 1)]

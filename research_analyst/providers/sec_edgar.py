@@ -390,6 +390,8 @@ class SECEdgarProvider:
             "current_liabilities": ("us-gaap", "LiabilitiesCurrent"),
             "ppe_net": ("us-gaap", "PropertyPlantAndEquipmentNet"),
             "receivables": ("us-gaap", "AccountsReceivableNetCurrent"),
+            "inventory": ("us-gaap", "InventoryNet"),
+            "accounts_payable": ("us-gaap", "AccountsPayableCurrent"),
         }
 
         # Fetch each concept — collect annual values keyed by fiscal year end date
@@ -495,6 +497,8 @@ class SECEdgarProvider:
             retained_earnings = _safe_decimal(d.get("retained_earnings"))
             ppe_net = _safe_decimal(d.get("ppe_net"))
             receivables = _safe_decimal(d.get("receivables"))
+            inventory = _safe_decimal(d.get("inventory"))
+            accounts_payable = _safe_decimal(d.get("accounts_payable"))
             operating_cf = _safe_decimal(d.get("operating_cf"))
             capex_val = _safe_decimal(d.get("capex"))
 
@@ -562,6 +566,9 @@ class SECEdgarProvider:
                     retained_earnings=retained_earnings,
                     ppe_net=ppe_net,
                     receivables=receivables,
+                    inventory=inventory,
+                    accounts_payable=accounts_payable,
+                    source="SEC EDGAR companyfacts XBRL",
                     operating_cash_flow=operating_cf,
                     capex=capex_val,
                     free_cash_flow=fcf,

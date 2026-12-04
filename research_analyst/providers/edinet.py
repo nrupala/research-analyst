@@ -139,6 +139,10 @@ _STOCK_CONCEPTS: dict[str, tuple[str, ...]] = {
         "CashAndCashEquivalentsIFRS", "CashAndCashEquivalents", "CashAndDeposits",
     ),
     "ppe_net": ("PropertyPlantAndEquipmentIFRS", "PropertyPlantAndEquipment"),
+    "inventory": ("InventoriesIFRS", "Inventories"),
+    "accounts_payable": (
+        "TradeAndOtherPayablesIFRS", "AccountsPayable", "TradePayables",
+    ),
     "current_liabilities": (
         "TotalCurrentLiabilitiesIFRS", "CurrentLiabilities",
     ),
@@ -384,6 +388,9 @@ def parse_instance(xml_bytes: bytes) -> list[FinancialStatement]:
                 current_assets=stock("current_assets"),
                 cash_and_equivalents=cash,
                 ppe_net=stock("ppe_net"),
+                inventory=stock("inventory"),
+                accounts_payable=stock("accounts_payable"),
+                source="EDINET (Japan FSA)",
                 total_liabilities=total_liabilities,
                 current_liabilities=current_liabilities,
                 total_equity=stock("total_equity"),

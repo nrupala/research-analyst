@@ -23,7 +23,9 @@ Pure functions over scalars and short arrays: CAPM cost of equity,
 WACC, a two-stage free-cash-flow DCF with a Gordon-growth terminal
 value, reverse DCF (implied growth via bisection), the one-period
 Gordon-algebra implied perpetual growth, historical multiple
-percentiles, and a two-dimensional sensitivity grid.
+percentiles, and a two-dimensional sensitivity grid. Wave 1 additions
+(2026-12-02): linear growth-fade schedules (A3), a full WACC build-up
+with Hamada unlever/relever (A1), and a seeded Monte Carlo DCF (A2).
 
 Nulls in, nulls out — every function returns None (rather than
 throwing) when a required input is missing or a guard is violated, so
@@ -36,13 +38,14 @@ inversions carry distinct labels — "implied explicit-stage growth"
 for :func:`reverse_dcf`, "implied perpetual growth" for
 :func:`implied_perpetual_growth` — never a bare "implied growth".
 """
-# Module: research_analyst/quant_engine/valuation.py | Version: 0.1.0 | Updated: 2026-09-28
+# Module: research_analyst/quant_engine/valuation.py | Version: 0.2.0 | Updated: 2026-12-02
 
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .guards import defined
 from .series import Series
@@ -386,4 +389,494 @@ def sensitivity_grid(
         values.append(row)
     return SensitivityGrid(
         row_labels=row_labels, col_labels=col_labels, values=values
+    )
+
+# ---------------------------------------------------------------------------
+# Wave 1 additions (2026-12-02): A3 fade schedules, A1 WACC build-up,
+# A2 Monte Carlo DCF. Drafted with DeepSeek, reviewed and corrected by the
+# build lane (path-exclusion ordering, growth floor, weight normalization).
+# ---------------------------------------------------------------------------
+
+
+def _is_finite(x: float | None) -> bool:
+    """True when x is a real, finite number (bools excluded)."""
+    if x is None or isinstance(x, bool):
+        return False
+    try:
+        return math.isfinite(float(x))
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_pos_int(x: int | None) -> bool:
+    """True when x is a positive int (bools excluded)."""
+    return isinstance(x, int) and not isinstance(x, bool) and x > 0
+
+
+def fade_growth_rates(
+    start_growth: float | None,
+    terminal_growth: float | None,
+    years: int,
+) -> list[float] | None:
+    """Linear fade of a growth rate from start to terminal, with no cliff.
+
+    Formula: g_t = start + (terminal − start) × t / years, for t = 1..years,
+    so the final year's growth equals terminal_growth exactly and the path
+    approaches the terminal rate smoothly instead of dropping to it in one
+    step (master list A3).
+    Source: standard two-stage DCF fade convention (Damodaran, *Investment
+    Valuation*, ch. 12).
+
+    Null semantics: None when either rate is None or non-finite, or when
+    years is not a positive int (bools are not ints).
+    """
+    if not _is_finite(start_growth) or not _is_finite(terminal_growth):
+        return None
+    if not _is_pos_int(years):
+        return None
+    s = float(start_growth)  # type: ignore[arg-type]
+    t = float(terminal_growth)  # type: ignore[arg-type]
+    return [s + (t - s) * (i / years) for i in range(1, years + 1)]
+
+
+@dataclass
+class WaccBuildupResult:
+    """Result of :func:`wacc_buildup`.
+
+    On success every numeric field is set and ``missing`` is empty. On
+    failure the dependent numeric fields are None and ``missing`` names
+    every unavailable or offending input (camelCase series-style names).
+    """
+
+    #: The built-up WACC (chosen weights × component costs).
+    wacc: float | None
+    #: CAPM cost of equity on the relevered beta.
+    cost_of_equity: float | None
+    #: pretax cost of debt × (1 − tax rate).
+    after_tax_cost_of_debt: float | None
+    #: Hamada-unlevered beta at the current capital structure.
+    unlevered_beta: float | None
+    #: Beta relevered at the target (or current) structure.
+    relevered_beta: float | None
+    #: current market debt / current market equity.
+    debt_equity_current: float | None
+    #: The D/E the beta was relevered at.
+    debt_equity_target: float | None
+    #: Equity weight used in the WACC (normalized to sum to 1 with debt).
+    equity_weight: float | None
+    #: Debt weight used in the WACC.
+    debt_weight: float | None
+    #: "target" when both target weights were supplied, else "current_market".
+    weights_basis: str
+    #: Names of inputs that were missing or invalid.
+    missing: list[str] = field(default_factory=list)
+
+
+def wacc_buildup(
+    levered_beta: float | None,
+    risk_free_rate: float | None,
+    equity_risk_premium: float | None,
+    tax_rate: float | None,
+    pretax_cost_of_debt: float | None,
+    current_market_equity: float | None,
+    current_market_debt: float | None,
+    target_equity_weight: float | None = None,
+    target_debt_weight: float | None = None,
+) -> WaccBuildupResult:
+    """WACC build-up from CAPM with a Hamada unlever/relever of beta (A1).
+
+    Replaces a single opaque discount-rate slider with the full build-up:
+
+      D/E_now      = D / E                       (current market structure)
+      β_unlevered  = β_levered / (1 + (1 − t) × D/E_now)        (Hamada, 1972)
+      D/E_target   = wD_t / wE_t when BOTH target weights are given,
+                     else D/E_now (weights_basis records which was used)
+      β_relevered  = β_unlevered × (1 + (1 − t) × D/E_target)
+      re           = rf + β_relevered × ERP                     (CAPM)
+      rd_after_tax = rd_pretax × (1 − t)
+      WACC         = wE × re + wD × rd_after_tax
+
+    Target weights are normalized to sum to 1 (60/40 and 0.6/0.4 are the
+    same instruction); the normalized weights are what the result reports.
+    When only one target weight is supplied the build-up cannot proceed:
+    the dependent fields are None and the absent weight is named in
+    ``missing`` — a half-specified target structure is never guessed.
+
+    Sources: Hamada (1972), "The Effect of the Firm's Capital Structure on
+    the Systematic Risk of Common Stocks", Journal of Finance; Sharpe
+    (1964), Lintner (1965), Mossin (1966); Damodaran, *Investment
+    Valuation* (build-up WACC).
+
+    Null semantics: never returns None. Missing/invalid inputs null the
+    dependent fields and are named in ``missing``: any required input
+    None/non-finite; tax_rate outside [0, 1); current_market_equity ≤ 0;
+    current_market_debt < 0; a target equity weight ≤ 0 or a target debt
+    weight < 0 when given.
+    """
+    missing: list[str] = []
+
+    def need(name: str, val: float | None) -> float | None:
+        if not _is_finite(val):
+            missing.append(name)
+            return None
+        return float(val)  # type: ignore[arg-type]
+
+    beta = need("leveredBeta", levered_beta)
+    rf = need("riskFreeRate", risk_free_rate)
+    erp = need("equityRiskPremium", equity_risk_premium)
+    rd = need("pretaxCostOfDebt", pretax_cost_of_debt)
+    equity = need("currentMarketEquity", current_market_equity)
+    debt = need("currentMarketDebt", current_market_debt)
+
+    t: float | None = None
+    if not _is_finite(tax_rate):
+        missing.append("taxRate")
+    else:
+        t = float(tax_rate)  # type: ignore[arg-type]
+        if t < 0.0 or t >= 1.0:
+            missing.append("taxRate")
+            t = None
+
+    if equity is not None and equity <= 0.0:
+        missing.append("currentMarketEquity")
+        equity = None
+    if debt is not None and debt < 0.0:
+        missing.append("currentMarketDebt")
+        debt = None
+
+    use_target = target_equity_weight is not None or target_debt_weight is not None
+    we_t: float | None = None
+    wd_t: float | None = None
+    if use_target:
+        if not _is_finite(target_equity_weight):
+            missing.append("targetEquityWeight")
+        else:
+            we_t = float(target_equity_weight)  # type: ignore[arg-type]
+            if we_t <= 0.0:
+                missing.append("targetEquityWeight")
+                we_t = None
+        if not _is_finite(target_debt_weight):
+            missing.append("targetDebtWeight")
+        else:
+            wd_t = float(target_debt_weight)  # type: ignore[arg-type]
+            if wd_t < 0.0:
+                missing.append("targetDebtWeight")
+                wd_t = None
+
+    debt_equity_current: float | None = None
+    if equity is not None and debt is not None:
+        debt_equity_current = debt / equity
+
+    unlevered_beta: float | None = None
+    if beta is not None and t is not None and debt_equity_current is not None:
+        denom = 1.0 + (1.0 - t) * debt_equity_current
+        if denom != 0.0:
+            unlevered_beta = beta / denom
+
+    weights_basis = "target" if use_target else "current_market"
+
+    debt_equity_target: float | None = None
+    equity_weight: float | None = None
+    debt_weight: float | None = None
+    if use_target:
+        if we_t is not None and wd_t is not None:
+            debt_equity_target = wd_t / we_t
+            total_w = we_t + wd_t
+            if total_w > 0.0:
+                equity_weight = we_t / total_w
+                debt_weight = wd_t / total_w
+    elif equity is not None and debt is not None and (equity + debt) > 0.0:
+        debt_equity_target = debt_equity_current
+        equity_weight = equity / (equity + debt)
+        debt_weight = debt / (equity + debt)
+
+    relevered_beta: float | None = None
+    if unlevered_beta is not None and t is not None and debt_equity_target is not None:
+        relevered_beta = unlevered_beta * (1.0 + (1.0 - t) * debt_equity_target)
+
+    cost_of_equity: float | None = None
+    if rf is not None and erp is not None and relevered_beta is not None:
+        cost_of_equity = rf + relevered_beta * erp
+
+    after_tax_cost_of_debt: float | None = None
+    if rd is not None and t is not None:
+        after_tax_cost_of_debt = rd * (1.0 - t)
+
+    built_wacc: float | None = None
+    if (
+        equity_weight is not None
+        and debt_weight is not None
+        and cost_of_equity is not None
+        and after_tax_cost_of_debt is not None
+    ):
+        built_wacc = equity_weight * cost_of_equity + debt_weight * after_tax_cost_of_debt
+
+    return WaccBuildupResult(
+        wacc=built_wacc,
+        cost_of_equity=cost_of_equity,
+        after_tax_cost_of_debt=after_tax_cost_of_debt,
+        unlevered_beta=unlevered_beta,
+        relevered_beta=relevered_beta,
+        debt_equity_current=debt_equity_current,
+        debt_equity_target=debt_equity_target,
+        equity_weight=equity_weight,
+        debt_weight=debt_weight,
+        weights_basis=weights_basis,
+        missing=missing,
+    )
+
+
+@dataclass
+class MonteCarloDcfResult:
+    """Result of :func:`monte_carlo_dcf`.
+
+    Percentiles are None when the inputs were insufficient or every path
+    was excluded; ``missing`` then names why ("allPathsExcluded" when no
+    path survived the r > terminal_growth requirement).
+    """
+
+    #: 10th percentile of enterprise value across included paths.
+    p10: float | None
+    #: Median enterprise value.
+    p50: float | None
+    #: 90th percentile of enterprise value.
+    p90: float | None
+    #: Mean enterprise value across included paths.
+    mean: float | None
+    #: Sample standard deviation (N−1) of enterprise value.
+    stdev: float | None
+    #: Per-share percentiles of (EV − net_debt) / shares; None without shares.
+    per_share_p10: float | None
+    per_share_p50: float | None
+    per_share_p90: float | None
+    #: Paths requested.
+    n_paths: int | None
+    #: Paths that produced a value.
+    n_included: int
+    #: Paths excluded because the drawn r ≤ terminal growth.
+    n_excluded: int
+    #: Names of inputs that were missing or invalid.
+    missing: list[str] = field(default_factory=list)
+
+
+def _box_muller_z(rng: random.Random) -> float:
+    """Standard normal draw via Box–Muller using only ``rng.random()``.
+
+    ``random()`` is the one generator method CPython guarantees stable
+    across versions for a given seed; ``gauss`` is not, so seeded Monte
+    Carlo results reproduce byte-for-byte only through this construction.
+    """
+    u1 = rng.random()
+    while u1 <= 0.0:
+        u1 = rng.random()
+    u2 = rng.random()
+    return math.sqrt(-2.0 * math.log(u1)) * math.cos(2.0 * math.pi * u2)
+
+
+def _linear_percentile(sorted_vals: list[float], p: float) -> float:
+    """Linear-interpolated percentile of an already-sorted list.
+
+    rank = (p/100) × (N−1); interpolate between the floor/ceil neighbours.
+    """
+    n = len(sorted_vals)
+    if n == 1:
+        return sorted_vals[0]
+    rank = (p / 100.0) * (n - 1)
+    lo = int(math.floor(rank))
+    hi = int(math.ceil(rank))
+    if lo == hi:
+        return sorted_vals[lo]
+    frac = rank - lo
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+
+
+#: Floor on a drawn annual growth rate: revenue cannot fall more than
+#: 99% in a year inside this model; deeper draws are clamped and the
+#: clamp is part of the model's stated assumptions, never silent.
+MONTE_CARLO_GROWTH_FLOOR = -0.99
+
+
+def monte_carlo_dcf(
+    revenue0: float | None,
+    growth_mean: float | None,
+    growth_sd: float | None,
+    margin_mean: float | None,
+    margin_sd: float | None,
+    wacc_mean: float | None,
+    wacc_sd: float | None,
+    terminal_growth: float | None,
+    years: int,
+    n_paths: int,
+    seed: int,
+    net_debt: float | None = None,
+    shares_outstanding: float | None = None,
+) -> MonteCarloDcfResult:
+    """Monte Carlo DCF: distributions on growth, margin and WACC (A2).
+
+    Per path:
+      r ~ Normal(wacc_mean, wacc_sd), drawn once per path.
+      Expected growth fades linearly from growth_mean to terminal_growth
+      (see :func:`fade_growth_rates`); each year g_t = fade_t + ε,
+      ε ~ Normal(0, growth_sd), floored at −0.99 (revenue cannot fall
+      more than 99% in a year).
+      margin_t ~ Normal(margin_mean, margin_sd), drawn per year.
+      Revenue_t = Revenue_{t−1} × (1 + g_t);  FCF_t = Revenue_t × margin_t.
+      EV = Σ FCF_t / (1+r)^t + TV / (1+r)^years,
+      TV = FCF_years × (1 + terminal_growth) / (r − terminal_growth).
+
+    A path whose drawn r ≤ terminal_growth has no finite Gordon terminal
+    value: it is EXCLUDED and counted in ``n_excluded`` — reported, never
+    silently dropped. Per-share percentiles use (EV − net_debt) / shares
+    with net_debt defaulting to 0 when not supplied.
+
+    Sources: Monte Carlo DCF as in Damodaran, *Investment Valuation*,
+    ch. 12, and Koller et al., *Valuation* (McKinsey). Percentiles by
+    linear interpolation on the sorted path values.
+
+    Determinism: ``random.Random(seed)`` and only its ``random()``
+    method, with Box–Muller normal draws — identical seeds reproduce
+    identical results across runs and Python versions.
+
+    Null semantics: never returns None. Any required input None or
+    non-finite, revenue0 ≤ 0, years or n_paths not a positive int, seed
+    not an int, or a negative standard deviation nulls the numeric
+    fields and names the offending input in ``missing``.
+    """
+    missing: list[str] = []
+
+    def need(name: str, val: float | None) -> float | None:
+        if not _is_finite(val):
+            missing.append(name)
+            return None
+        return float(val)  # type: ignore[arg-type]
+
+    rev0 = need("revenue0", revenue0)
+    g_mean = need("growthMean", growth_mean)
+    g_sd = need("growthSd", growth_sd)
+    m_mean = need("marginMean", margin_mean)
+    m_sd = need("marginSd", margin_sd)
+    w_mean = need("waccMean", wacc_mean)
+    w_sd = need("waccSd", wacc_sd)
+    tg = need("terminalGrowth", terminal_growth)
+
+    if rev0 is not None and rev0 <= 0.0:
+        missing.append("revenue0")
+        rev0 = None
+    if not _is_pos_int(years):
+        missing.append("years")
+    if not _is_pos_int(n_paths):
+        missing.append("nPaths")
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        missing.append("seed")
+    for nm, sd in (("growthSd", g_sd), ("marginSd", m_sd), ("waccSd", w_sd)):
+        if sd is not None and sd < 0.0:
+            missing.append(nm)
+
+    nd: float | None = None
+    if net_debt is not None:
+        if not _is_finite(net_debt):
+            missing.append("netDebt")
+        else:
+            nd = float(net_debt)
+
+    shares: float | None = None
+    if shares_outstanding is not None:
+        if not _is_finite(shares_outstanding):
+            missing.append("sharesOutstanding")
+        else:
+            shares = float(shares_outstanding)
+            if shares <= 0.0:
+                missing.append("sharesOutstanding")
+                shares = None
+
+    def _empty(n_inc: int = 0, n_exc: int = 0) -> MonteCarloDcfResult:
+        return MonteCarloDcfResult(
+            p10=None,
+            p50=None,
+            p90=None,
+            mean=None,
+            stdev=None,
+            per_share_p10=None,
+            per_share_p50=None,
+            per_share_p90=None,
+            n_paths=n_paths if _is_pos_int(n_paths) else None,
+            n_included=n_inc,
+            n_excluded=n_exc,
+            missing=missing,
+        )
+
+    if missing:
+        return _empty()
+
+    assert rev0 is not None and g_mean is not None and g_sd is not None
+    assert m_mean is not None and m_sd is not None
+    assert w_mean is not None and w_sd is not None and tg is not None
+
+    rng = random.Random(seed)
+    fade = fade_growth_rates(g_mean, tg, years)
+    assert fade is not None  # inputs were validated above
+
+    values: list[float] = []
+    n_excluded = 0
+
+    for _ in range(n_paths):
+        r = w_mean + w_sd * _box_muller_z(rng)
+        if r <= tg:
+            # No finite Gordon terminal value on this path — excluded
+            # and counted before any further draws are consumed.
+            n_excluded += 1
+            continue
+        revenue = rev0
+        fcfs: list[float] = []
+        for t_idx in range(years):
+            g_t = fade[t_idx] + g_sd * _box_muller_z(rng)
+            if g_t < MONTE_CARLO_GROWTH_FLOOR:
+                g_t = MONTE_CARLO_GROWTH_FLOOR
+            margin_t = m_mean + m_sd * _box_muller_z(rng)
+            revenue = revenue * (1.0 + g_t)
+            fcfs.append(revenue * margin_t)
+        pv = 0.0
+        for t_idx, fcf in enumerate(fcfs, start=1):
+            pv += fcf / ((1.0 + r) ** t_idx)
+        tv = fcfs[-1] * (1.0 + tg) / (r - tg)
+        pv += tv / ((1.0 + r) ** years)
+        values.append(pv)
+
+    n_included = len(values)
+    if n_included == 0:
+        missing.append("allPathsExcluded")
+        return _empty(n_inc=0, n_exc=n_excluded)
+
+    values.sort()
+    p10 = _linear_percentile(values, 10.0)
+    p50 = _linear_percentile(values, 50.0)
+    p90 = _linear_percentile(values, 90.0)
+    mean_ev = sum(values) / n_included
+    if n_included > 1:
+        var = sum((v - mean_ev) ** 2 for v in values) / (n_included - 1)
+        stdev = math.sqrt(var)
+    else:
+        stdev = 0.0
+
+    ps_p10 = ps_p50 = ps_p90 = None
+    if shares is not None:
+        net_debt_val = nd if nd is not None else 0.0
+        per_share = sorted((v - net_debt_val) / shares for v in values)
+        ps_p10 = _linear_percentile(per_share, 10.0)
+        ps_p50 = _linear_percentile(per_share, 50.0)
+        ps_p90 = _linear_percentile(per_share, 90.0)
+
+    return MonteCarloDcfResult(
+        p10=p10,
+        p50=p50,
+        p90=p90,
+        mean=mean_ev,
+        stdev=stdev,
+        per_share_p10=ps_p10,
+        per_share_p50=ps_p50,
+        per_share_p90=ps_p90,
+        n_paths=n_paths,
+        n_included=n_included,
+        n_excluded=n_excluded,
+        missing=missing,
     )

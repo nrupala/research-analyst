@@ -33,6 +33,7 @@ Research Analyst produces **decision-intelligence research** comparable to top-t
 - **Competitor auto-discovery** — sector ETF-based peer identification and ranking
 - **Multi-template report generation** — exact 7-step structure, never reordered or skipped
 - **Scenario-based valuation** — Bull / Base / Bear with explicit, spreadsheet-ready assumptions
+- **Quant engine** — trends, DuPont, forensic screens (Altman Z, Beneish M, Sloan accruals, working-capital days), and a valuation stack whose discount rate is *built*, not assumed: CAPM/Hamada WACC build-up, a growth-fade DCF with no cliff, a seeded Monte Carlo DCF (P10/P50/P90), and mean-reversion paths toward a named median. Every input carries its source and as-of date (data lineage); every missing input is named, never filled in. Research and education only — no recommendations
 - **Structured risk mapping** — Probability x Impact x Timing framework, not bullet lists
 - **Visual intelligence** — Plotly codegen, Mermaid diagrams, ASCII charts, Markdown tables
 - **Variant perception** — consensus vs differentiated view, mandatory in every report

@@ -43,6 +43,44 @@ never raw source data. The quant endpoint computes over the same
 merged, first-source-led statements as the report and names that set
 in `statements_source`; it also accepts `discount_rate` and a
 URL-encoded JSON `scenarios` array for expected-value computation.
+
+**Quant payload — Wave 1 additions (2026-12-02).** The response's
+`quant` object additionally carries:
+
+- `valuation.wacc_buildup` — the A1 WACC build-up (Hamada unlever /
+  relever, CAPM cost of equity, after-tax cost of debt, the weights
+  used and their basis). Driven by the optional query params `beta`,
+  `risk_free_rate`, `equity_risk_premium` and the optional
+  `target_equity_weight` / `target_debt_weight` (the MCP `quant` tool
+  accepts the same arguments). Any input not supplied is named in the
+  block's `missing` list — the server never assumes a value. The
+  pre-tax cost of debt is the observed ratio of latest interest
+  expense to total debt.
+- `valuation.dcf_fade` — a deterministic DCF whose growth rate fades
+  linearly from the latest observed FCF growth to the 2.5% terminal
+  rate over five years (no cliff), discounted at the built-up WACC
+  when available, else the caller's `discount_rate`;
+  `valuation.discount_rate_source` names which.
+- `valuation.monte_carlo` — a Monte Carlo DCF (2,000 paths, fixed
+  seed 42: identical inputs reproduce identical outputs) with
+  distributions on growth, FCF margin and the discount rate.
+  Dispersions for growth and margin are observed historical standard
+  deviations; the discount-rate dispersion (±100 bp) is an analyst
+  assumption and is labelled in `assumptions`. Paths whose drawn
+  discount rate falls to or below the terminal growth rate are
+  excluded and counted in `n_excluded`, never silently dropped.
+- `mean_reversion` — exponential fade paths (3-year half-life,
+  labelled assumption) for net margin and revenue growth toward a
+  target median: an industry median when supplied via the compute
+  layer, else the company's own history median — `target_basis`
+  names which.
+- `lineage` — every input series with the provider/filing source
+  that produced it and its as-of date (latest period end carrying
+  data). Statements now ingest the full balance sheet, including
+  `inventory` and `accounts_payable`, so working-capital days
+  (DSO/DIO/DPO) and the forensic screens compute on filed data.
+
+The same blocks render in the report's Quantitative Engine section.
 Saving a scenario takes a flat body (`{name, ticker, report_type?,
 timeframe?, custom_assumptions?}`) and returns a `scenario_id` and a
 `share_token`; the share link is the credential, so treat it like a

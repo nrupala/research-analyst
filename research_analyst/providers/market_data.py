@@ -1213,6 +1213,10 @@ class MarketDataProvider:
                 receivables = _safe_decimal(
                     _first(balance, "Net Receivables", "Accounts Receivable")
                 )
+                inventory = _safe_decimal(_first(balance, "Inventory"))
+                accounts_payable = _safe_decimal(
+                    _first(balance, "Accounts Payable", "Trade and Other Payables Current")
+                )
 
                 op_cf = _safe_decimal(_row(cashflow, "Operating Cash Flow"))
                 capex = _safe_decimal(_row(cashflow, "Capital Expenditure"))
@@ -1286,6 +1290,9 @@ class MarketDataProvider:
                         retained_earnings=retained_earnings,
                         ppe_net=ppe_net,
                         receivables=receivables,
+                        inventory=inventory,
+                        accounts_payable=accounts_payable,
+                        source="yfinance",
                         operating_cash_flow=op_cf,
                         capex=capex,
                         free_cash_flow=fcf,

@@ -91,9 +91,10 @@ _BPA_MAP = {
     "1": "total_assets",
     "1.01": "current_assets",
     "1.01.01": "cash_and_equivalents",
+    "1.01.04": "inventory",
     "1.02.03": "ppe_net",
 }
-_BPP_CODES = ("2", "2.01", "2.02", "2.03", "2.01.04", "2.02.01")
+_BPP_CODES = ("2", "2.01", "2.02", "2.03", "2.01.04", "2.02.01", "2.01.01")
 
 
 @dataclass(frozen=True)
@@ -357,6 +358,9 @@ def assemble_statements(
                 current_assets=a.get("current_assets"),
                 cash_and_equivalents=cash,
                 ppe_net=a.get("ppe_net"),
+                inventory=a.get("inventory"),
+                accounts_payable=p.get("2.01.01"),
+                source="CVM open data (Brazil)",
                 total_liabilities=total_liabilities,
                 current_liabilities=current_liab,
                 total_equity=p.get("2.03"),

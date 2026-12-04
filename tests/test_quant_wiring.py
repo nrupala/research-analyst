@@ -157,6 +157,8 @@ def test_missing_series_inputs_empty_when_every_key_wired():
             retained_earnings=Decimal("500"),
             ppe_net=Decimal("300"),
             receivables=Decimal("90"),
+            inventory=Decimal("110"),
+            accounts_payable=Decimal("70"),
             current_assets=Decimal("600"),
             current_liabilities=Decimal("400"),
         )
