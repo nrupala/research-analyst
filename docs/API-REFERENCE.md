@@ -138,6 +138,47 @@ balance-sheet items, returning `is_annual=False` statements;
 `research_analyst.quant_engine.history` assembles trailing-twelve-month
 series from quarterly flows and reports per-key coverage. Quarters a
 filer did not report do not appear — gaps stay gaps.
+### Quant payload — masters, trend & technical, fintech blocks (Wave 3)
+
+The quant payload additionally carries (full detail in
+`docs/QUANT-WAVE3.md`):
+
+- `masters.graham` — Graham screen values (P/E, P/B, their product,
+  current ratio, EPS-deficit flag) with `criteria_met` /
+  `criteria_failed` / `untested` name lists (B1). A screen reports
+  criteria; it does not recommend an action.
+- `masters.dalio` — `diversification_factor`, `risk_parity_weights`,
+  `debt_cycle_gauge`, `debt_cycle_stage`, `leverage_gap`,
+  `leverage_level` (B2). The factor and weights are `null` unless the
+  caller supplies `n_streams`/`avg_correlation`/`asset_volatilities`
+  market inputs; the absence is named in `missing_inputs`.
+- `masters.buffett` — `owner_earnings_latest`, moat mean ROIC /
+  periods-above-hurdle / reading, `equity_bond_spread_latest` (B3;
+  needs a `treasury_yield` market input for the spread and hurdle).
+- `masters.schloss` / `masters.klarman` — Schloss criteria lists and
+  the Klarman margin of safety vs the one-third threshold (B6; the
+  margin needs an `intrinsic_value` market input).
+- `damodaran` — `gordon_ddm`, `justified_pe`, `growth_company_value`,
+  `distressed_company_value`, `expansion_option_value` (B5). Each is
+  `null`, with a naming `missing_inputs` entry, unless its stated
+  assumption inputs (`cost_of_equity`, `stable_growth`, `high_growth`,
+  distress/expansion inputs) are supplied.
+- `trend_technical` — time-series momentum, trend-filter position and
+  distance, Weinstein stage, Darvas box, `rsi_14_latest`,
+  `macd_latest`, fast/slow period moving averages, and the
+  `evidence_base` note (G1/G2). Computed on period-end statement
+  prices; standard-parameter RSI/MACD are usually `null` on annual
+  data and are reported missing, not estimated.
+- `fintech` — take rate, NIM, CAC, LTV, LTV/CAC, CAC payback, cohort
+  retention series, contribution per user, total contribution,
+  break-even users (C1 + the composed C2(a) surface). Fintech inputs
+  are caller-supplied market keys; unsupplied lenses are `null` and
+  named in `missing_inputs`.
+- `curriculum` — the B4 dependency-ordered method list (slug, name,
+  `depends_on`, `literacy_requirements`, `engine_ref`, `summary`):
+  the TWF blog topic queue in machine-readable form. Two entries
+  (Monte Carlo DCF, mean reversion) name Wave 1 PR #151 as their
+  engine dependency.
 
 ### Request bodies
 

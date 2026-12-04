@@ -36,7 +36,22 @@ docs/quant-engine-spec-amendments.md:
 
 from __future__ import annotations
 
-from . import allocation, dupont, expected, forensics, guards, series, trends, valuation
+from . import (
+    allocation,
+    curriculum,
+    damodaran_lenses,
+    dupont,
+    expected,
+    fintech,
+    forensics,
+    guards,
+    masters,
+    series,
+    technical,
+    trend_rules,
+    trends,
+    valuation,
+)
 from .allocation import (
     BuybackEffectiveness,
     DebtProfile,
@@ -129,6 +144,12 @@ from .valuation import (
 
 __all__ = [
     "allocation",
+    "curriculum",
+    "damodaran_lenses",
+    "fintech",
+    "masters",
+    "technical",
+    "trend_rules",
     "dupont",
     "expected",
     "forensics",

@@ -42,13 +42,23 @@ from ..models import Assumption, ReportSection
 from ..quant_engine import (
     allocation,
     backtest,
+    damodaran_lenses,
     dupont,
     forecast,
     forensics,
     guards,
     history,
+    masters,
+    technical,
+    trend_rules,
     trends,
     valuation,
+)
+from ..quant_engine import (
+    curriculum as curriculum_mod,
+)
+from ..quant_engine import (
+    fintech as fintech_mod,
 )
 from ..quant_engine.adapter import missing_series_inputs
 from ..quant_engine.series import SERIES_KEYS, StatementSeries
@@ -671,6 +681,158 @@ def compute_quant_results(
     # ---- History coverage (Wave 2, E1) ----
     coverage = history.history_coverage(series)
 
+    # ---- Wave 3: masters (B1/B2/B3/B6) ----
+    treasury = market.get("treasury_yield")
+    graham_scr = masters.graham_screen(series)
+    schloss_scr = masters.schloss_screen(series)
+    dct = masters.debt_cycle_template(series)
+    vols = market.get("asset_volatilities")
+    rp_weights = masters.risk_parity_weights(vols) if vols else None
+    if rp_weights is None:
+        missing.append("risk_parity_weights (needs market asset_volatilities)")
+    n_streams = market.get("n_streams")
+    avg_corr = market.get("avg_correlation")
+    div_factor = (
+        masters.diversification_factor(n_streams, avg_corr)
+        if n_streams is not None
+        else None
+    )
+    if div_factor is None:
+        missing.append(
+            "diversification_factor (needs market n_streams and avg_correlation)"
+        )
+    btrack = masters.buffett_track(series, treasury)
+    missing.extend(f"buffett_track: {m}" for m in btrack.missing)
+    intrinsic = market.get("intrinsic_value")
+    klar = masters.klarman_check(
+        guards.last_value(series.price),
+        intrinsic,
+        masters.net_current_asset_value_per_share(
+            guards.last_value(series.current_assets),
+            guards.last_value(series.total_liabilities),
+            guards.last_value(series.shares_outstanding),
+        ),
+    )
+    if klar.margin_of_safety is None:
+        missing.append("klarman_margin_of_safety (needs market intrinsic_value)")
+
+    # ---- Wave 3: Damodaran lenses (B5) ----
+    dps_last = None
+    div_last = guards.last_value(series.dividends_paid)
+    if div_last is not None and sh_last:
+        dps_last = div_last / sh_last
+    payout = (
+        div_last / ni_last if div_last is not None and ni_last not in (None, 0) else None
+    )
+    coe = market.get("cost_of_equity")
+    stable_g = market.get("stable_growth")
+    gordon = damodaran_lenses.gordon_dividend_discount(
+        dps_last * (1 + stable_g) if dps_last is not None and stable_g is not None else None,
+        coe,
+        stable_g,
+    )
+    if gordon is None:
+        missing.append(
+            "gordon_ddm (needs dividends, cost_of_equity and stable_growth)"
+        )
+    jpe = damodaran_lenses.justified_pe(payout, eps_cagr, coe)
+    if jpe is None:
+        missing.append("justified_pe (needs payout, EPS CAGR and cost_of_equity)")
+    growth_val = damodaran_lenses.growth_company_value(
+        fcf_last,
+        market.get("high_growth"),
+        int(market.get("high_growth_years", 0) or 0),
+        stable_g,
+        market.get("wacc"),
+    )
+    if growth_val is None:
+        missing.append(
+            "growth_company_value (needs free_cash_flow, high_growth, "
+            "high_growth_years, stable_growth and wacc assumptions)"
+        )
+    distressed_val = damodaran_lenses.distressed_company_value(
+        growth_val, market.get("distress_sale_value"), market.get("distress_probability")
+    )
+    if distressed_val is None:
+        missing.append(
+            "distressed_company_value (needs a going-concern value plus "
+            "distress_sale_value and distress_probability inputs)"
+        )
+    expansion = damodaran_lenses.expansion_option(
+        market.get("expansion_pv"),
+        market.get("expansion_cost"),
+        market.get("expansion_years"),
+        market.get("risk_free_rate"),
+        market.get("expansion_volatility"),
+    )
+    if expansion.call_value is None:
+        missing.append(
+            "expansion_option (needs expansion_pv, expansion_cost, "
+            "expansion_years, risk_free_rate, expansion_volatility)"
+        )
+
+    # ---- Wave 3: trend & technical (G1/G2) ----
+    prices = series.price
+    n_prices = len([p for p in prices if p is not None])
+    tsmom = trend_rules.time_series_momentum(prices, max(1, n_prices - 1)) \
+        if n_prices >= 2 else None
+    tf = trend_rules.trend_filter(prices, window=max(1, n_prices))
+    wstage = trend_rules.weinstein_stage(prices, window=max(2, n_prices - 1)) \
+        if n_prices >= 6 else None
+    if wstage is None:
+        missing.append("weinstein_stage (needs at least 6 closes)")
+    box = trend_rules.darvas_box(prices, window=max(2, n_prices - 1)) \
+        if n_prices >= 3 else trend_rules.BreakoutState(None, None, None, None)
+    rsi_last = guards.last_value(technical.rsi(prices, 14))
+    if rsi_last is None:
+        missing.append("rsi_14 (needs at least 15 closes)")
+    macd_res = technical.macd(prices)
+    macd_last = guards.last_value(macd_res.macd_line)
+    if macd_last is None:
+        missing.append("macd (needs at least 27 closes)")
+    ma_state = technical.ma_system_state(
+        prices, fast=min(3, n_prices) or 1, slow=min(5, n_prices) or 1
+    )
+    assumptions.append(
+        "Trend/technical rows are computed on period-end statement prices "
+        f"({n_prices} point(s)); moving-average windows are in periods, not "
+        "days, and RSI/MACD use their standard parameters — on annual data "
+        "they are usually undefined and are reported missing, not estimated."
+    )
+
+    # ---- Wave 3: fintech lenses + composed surface (C1 + C2(a)) ----
+    fin = fintech_mod.fintech_analysis(
+        gross_transaction_volume=market.get("gtv"),
+        net_revenue=market.get("fintech_net_revenue"),
+        net_interest_income=market.get("net_interest_income"),
+        average_earning_assets=market.get("average_earning_assets"),
+        sales_marketing_spend=market.get("sales_marketing_spend"),
+        new_customers=market.get("new_customers"),
+        arpu_monthly=market.get("arpu_monthly"),
+        gross_margin=market.get("fintech_gross_margin"),
+        monthly_churn=market.get("monthly_churn"),
+        cohort_active=market.get("cohort_active"),
+        cohort_initial=market.get("cohort_initial"),
+        revenue_per_user=market.get("revenue_per_user"),
+        variable_cost_per_user=market.get("variable_cost_per_user"),
+        fixed_costs=market.get("fixed_costs"),
+        users=market.get("users"),
+    )
+    missing.extend(f"fintech: {m}" for m in fin.missing_inputs)
+
+    # ---- Wave 3: B4 curriculum (static, dependency-ordered) ----
+    curriculum_payload = [
+        {
+            "slug": m.slug,
+            "name": m.name,
+            "depends_on": list(m.depends_on),
+            "literacy_requirements": list(m.literacy_requirements),
+            "engine_ref": m.engine_ref,
+            "summary": m.summary,
+        }
+        for m in curriculum_mod.methods_curriculum()
+    ]
+
     # Dedupe missing while preserving order.
     seen: set[str] = set()
     missing_inputs: list[str] = []
@@ -770,6 +932,82 @@ def compute_quant_results(
             "span_years": coverage.span_years,
             "meets_10y_quarterly_target": coverage.meets_target,
         },
+        "masters": {
+            "graham": {
+                "pe_ratio": graham_scr.pe_ratio,
+                "pb_ratio": graham_scr.pb_ratio,
+                "pe_times_pb": graham_scr.pe_times_pb,
+                "current_ratio": graham_scr.current_ratio,
+                "eps_all_positive": graham_scr.eps_all_positive,
+                "criteria_met": graham_scr.criteria_met,
+                "criteria_failed": graham_scr.criteria_failed,
+                "untested": graham_scr.untested,
+            },
+            "dalio": {
+                "diversification_factor": div_factor,
+                "risk_parity_weights": rp_weights,
+                "debt_cycle_gauge": dct.gauge,
+                "debt_cycle_stage": dct.stage,
+                "leverage_gap": dct.leverage_gap,
+                "leverage_level": dct.leverage_level,
+            },
+            "buffett": {
+                "owner_earnings_latest": btrack.owner_earnings_latest,
+                "moat_mean_roic": btrack.moat.mean_roic,
+                "moat_periods_above_hurdle": btrack.moat.periods_above_hurdle,
+                "moat_reading": btrack.moat.reading,
+                "equity_bond_spread_latest": btrack.equity_bond_spread_latest,
+            },
+            "schloss": {
+                "pb_ratio": schloss_scr.pb_ratio,
+                "price_to_ncav": schloss_scr.price_to_ncav,
+                "debt_to_equity": schloss_scr.debt_to_equity,
+                "criteria_met": schloss_scr.criteria_met,
+                "criteria_failed": schloss_scr.criteria_failed,
+                "untested": schloss_scr.untested,
+            },
+            "klarman": {
+                "margin_of_safety": klar.margin_of_safety,
+                "clears_threshold": klar.clears_threshold,
+                "price_to_ncav": klar.price_to_ncav,
+            },
+        },
+        "damodaran": {
+            "gordon_ddm": gordon,
+            "justified_pe": jpe,
+            "growth_company_value": growth_val,
+            "distressed_company_value": distressed_val,
+            "expansion_option_value": expansion.call_value,
+        },
+        "trend_technical": {
+            "time_series_momentum": tsmom,
+            "trend_filter_position": tf.position,
+            "trend_filter_distance": tf.distance,
+            "weinstein_stage": wstage,
+            "darvas_box_top": box.box_top,
+            "darvas_box_bottom": box.box_bottom,
+            "above_box": box.above_box,
+            "rsi_14_latest": rsi_last,
+            "macd_latest": macd_last,
+            "ma_fast": ma_state.fast_sma,
+            "ma_slow": ma_state.slow_sma,
+            "price_above_fast": ma_state.price_above_fast,
+            "fast_above_slow": ma_state.fast_above_slow,
+            "evidence_base": trend_rules.EVIDENCE_BASE,
+        },
+        "fintech": {
+            "take_rate": fin.take_rate,
+            "net_interest_margin": fin.net_interest_margin,
+            "cac": fin.cac,
+            "ltv": fin.ltv,
+            "ltv_to_cac": fin.ltv_to_cac,
+            "cac_payback_months": fin.cac_payback_months,
+            "cohort_retention": fin.cohort_retention,
+            "contribution_per_user": fin.contribution_per_user,
+            "total_contribution": fin.total_contribution,
+            "break_even_users": fin.break_even_users,
+        },
+        "curriculum": curriculum_payload,
         "missing_inputs": missing_inputs,
         "assumptions": assumptions,
     }
@@ -1125,6 +1363,83 @@ def render_quant_section(
         )
         lines.append("")
 
+
+    ms = r["masters"]
+    dm = r["damodaran"]
+    tt = r["trend_technical"]
+    fn = r["fintech"]
+    lines.append("### Masters & Lenses (Wave 3)")
+    lines.append("")
+    g = ms["graham"]
+    lines.append(
+        f"- **Graham screen:** P/E {_fmt(g['pe_ratio'])}, P/B {_fmt(g['pb_ratio'])}, "
+        f"P/E x P/B {_fmt(g['pe_times_pb'])}, current ratio {_fmt(g['current_ratio'])} — "
+        f"criteria met: {', '.join(g['criteria_met']) or 'none'}; "
+        f"failed: {', '.join(g['criteria_failed']) or 'none'}; "
+        f"untested: {', '.join(g['untested']) or 'none'}. A screen reports "
+        "criteria; it does not recommend an action."
+    )
+    dl = ms["dalio"]
+    lines.append(
+        f"- **Dalio:** debt-cycle gauge **{dl['debt_cycle_gauge'] or 'n/a'}**, "
+        f"template stage **{dl['debt_cycle_stage'] or 'n/a'}** "
+        f"(leverage gap {_fmt(dl['leverage_gap'], pct=True)}, level "
+        f"{_fmt(dl['leverage_level'])}); diversification factor "
+        f"{_fmt(dl['diversification_factor'])}; risk-parity weights "
+        f"{dl['risk_parity_weights'] if dl['risk_parity_weights'] else 'n/a'}."
+    )
+    bf = ms["buffett"]
+    lines.append(
+        f"- **Buffett track:** owner earnings (latest) "
+        f"{_fmt(bf['owner_earnings_latest'])} {currency}; moat reading "
+        f"**{bf['moat_reading'] or 'n/a'}** (mean ROIC "
+        f"{_fmt(bf['moat_mean_roic'], pct=True)}); equity-bond spread "
+        f"{_fmt(bf['equity_bond_spread_latest'], pct=True)}."
+    )
+    sc = ms["schloss"]
+    km = ms["klarman"]
+    lines.append(
+        f"- **Schloss / Klarman:** P/B {_fmt(sc['pb_ratio'])}, price/NCAV "
+        f"{_fmt(sc['price_to_ncav'])}; margin of safety "
+        f"{_fmt(km['margin_of_safety'], pct=True)} "
+        f"(clears one-third threshold: {km['clears_threshold']})."
+    )
+    lines.append(
+        f"- **Damodaran lenses:** Gordon DDM {_fmt(dm['gordon_ddm'])} {currency}; "
+        f"justified P/E {_fmt(dm['justified_pe'])}; growth-company value "
+        f"{_fmt(dm['growth_company_value'])}; distressed value "
+        f"{_fmt(dm['distressed_company_value'])}; expansion option "
+        f"{_fmt(dm['expansion_option_value'])}."
+    )
+    lines.append("")
+    lines.append("### Trend & Technical (Wave 3)")
+    lines.append("")
+    lines.append(
+        f"- Time-series momentum (full window): {_fmt(tt['time_series_momentum'], pct=True)}; "
+        f"trend filter: **{tt['trend_filter_position'] or 'n/a'}** the long average "
+        f"(distance {_fmt(tt['trend_filter_distance'], pct=True)}); Weinstein stage "
+        f"{tt['weinstein_stage'] if tt['weinstein_stage'] is not None else 'n/a'}; "
+        f"Darvas box {_fmt(tt['darvas_box_bottom'])}-{_fmt(tt['darvas_box_top'])}, "
+        f"above box: {tt['above_box']}."
+    )
+    lines.append(
+        f"- RSI(14) latest: {_fmt(tt['rsi_14_latest'])}; MACD latest: "
+        f"{_fmt(tt['macd_latest'])}; MA fast/slow (periods): {_fmt(tt['ma_fast'])} / "
+        f"{_fmt(tt['ma_slow'])}. *{tt['evidence_base']}*"
+    )
+    lines.append("")
+    lines.append("### Fintech Lenses (Wave 3)")
+    lines.append("")
+    lines.append(
+        f"- Take rate {_fmt(fn['take_rate'], pct=True)}; NIM "
+        f"{_fmt(fn['net_interest_margin'], pct=True)}; CAC {_fmt(fn['cac'])}; "
+        f"LTV {_fmt(fn['ltv'])}; LTV/CAC {_fmt(fn['ltv_to_cac'])}; CAC payback "
+        f"{_fmt(fn['cac_payback_months'])} months; contribution per user "
+        f"{_fmt(fn['contribution_per_user'])}; break-even users "
+        f"{_fmt(fn['break_even_users'])}. Inputs not supplied are named under "
+        "Missing inputs."
+    )
+    lines.append("")
     lines.append("### Missing inputs")
     lines.append("")
     for m in r["missing_inputs"]:
