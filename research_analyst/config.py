@@ -282,6 +282,27 @@ class TelemetryConfig(BaseSettings):
     model_config = {"env_prefix": "RA_TELEMETRY_"}
 
 
+class DiagnosticsConfig(BaseSettings):
+    """Ship-evidence diagnostics — crash capture + the troubleshooting bundle.
+
+    Crash records persist as crash-YYYY-MM-DD.jsonl in the state
+    directory (beside the key store by default, like metering and
+    telemetry). The diagnostics endpoints are operator surfaces: they
+    follow the telemetry pattern and are gated by the SAME operator
+    key (RA_TELEMETRY_ADMIN_KEY, X-RA-Admin-Key header), dormant
+    (503) until it is set. The bundle carries operational facts only —
+    configuration is reported as presence booleans, never values.
+    """
+
+    # State directory for crash-*.jsonl. Defaults to the telemetry
+    # directory, then the key-store file's directory.
+    directory: str = ""
+
+    retention_days: int = 90
+
+    model_config = {"env_prefix": "RA_DIAGNOSTICS_"}
+
+
 class Settings(BaseSettings):
     """Root settings - aggregates all sub-configs."""
 
@@ -291,6 +312,7 @@ class Settings(BaseSettings):
     server: ServerConfig = Field(default_factory=ServerConfig)
     billing: BillingConfig = Field(default_factory=BillingConfig)
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
+    diagnostics: DiagnosticsConfig = Field(default_factory=DiagnosticsConfig)
 
     # Global
     debug: bool = False

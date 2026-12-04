@@ -72,6 +72,16 @@ from .api_models import (
 )
 from .comparative import MAX_TICKERS, MIN_TICKERS, ComparativeOrchestrator
 from .config import settings
+from .diagnostics import (
+    BUNDLE_SECTIONS,
+    DEVELOPER_EMAIL,
+    CrashRecorder,
+    build_bundle,
+    configured_secret_values,
+    scrub_secrets,
+    send_mailto,
+    send_subject,
+)
 from .disclaimer import DISCLAIMER_FULL, DISCLAIMER_SHORT, DISCLAIMER_VERSION
 from .entitlements import (
     API_ACCESS,
@@ -388,10 +398,11 @@ def create_app(
     telemetry: TelemetryRecorder | None = None,
     scenario_store: ScenarioStore | None = None,
     watchlist_store: WatchlistStore | None = None,
+    crash_recorder: CrashRecorder | None = None,
 ) -> FastAPI:
     """Build the Research Analyst FastAPI application: CORS and gzip middleware, security headers,
     and all API routes wired to the given (or default) orchestrator, rate limiter, key store,
-    metering, grant, telemetry, scenario, and watchlist stores."""
+    metering, grant, telemetry, scenario, watchlist, and crash-recorder stores."""
     app = FastAPI(
         title="Research Analyst",
         description="Institutional-grade equity and ETF research agent.",
@@ -486,6 +497,43 @@ def create_app(
                 Path(settings.billing.api_keys_file).parent / "watchlists.json"
             )
         watchlist_store = WatchlistStore(path=watchlists_path or None)
+    # --- Crash capture (ship-evidence standard, 2026-11-30) ---
+    # The app writes its own failure record before it dies: unhandled
+    # route exceptions land via the exception handler below, and the
+    # process hooks catch interpreter/thread failures. Records persist
+    # beside the other state files; configured secret values are
+    # scrubbed from record text before it is written.
+    if crash_recorder is None:
+        crash_dir = settings.diagnostics.directory
+        if not crash_dir and telemetry.directory is not None:
+            crash_dir = str(telemetry.directory)
+        if not crash_dir and settings.billing.api_keys_file:
+            crash_dir = str(Path(settings.billing.api_keys_file).parent)
+        crash_recorder = CrashRecorder(
+            directory=crash_dir or None,
+            retention_days=settings.diagnostics.retention_days,
+            version=__version__,
+            commit=_build_commit(),
+            secret_values=configured_secret_values(settings),
+        )
+    crash_recorder.install_hooks()
+    app.state.crash_recorder = crash_recorder
+    app.state.started_at = datetime.now(UTC)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        """Record an unhandled route exception as a crash record, then answer 500 — the failure is
+        on the record before the response leaves."""
+        request.app.state.crash_recorder.record_exception(
+            type(exc),
+            exc,
+            exc.__traceback__,
+            route=_route_template(request),
+            method=request.method,
+            origin="request",
+        )
+        return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
     app.state.watchlist_store = watchlist_store
     app.state.key_store = key_store
     app.state.grant_store = grant_store
@@ -1981,6 +2029,183 @@ def create_app(
             ),
         }
         return JSONResponse(data)
+
+    # ================================================================
+    # Diagnostics (ship-evidence standard) — operator surfaces
+    # ================================================================
+    # The bundle holds logs and capability state, so these endpoints
+    # follow the telemetry pattern exactly: dormant (503) until the
+    # operator key (RA_TELEMETRY_ADMIN_KEY) is set, then gated by the
+    # X-RA-Admin-Key header. The public diagnostics view is /api/health
+    # — it shows nothing beyond what health already shows. The app
+    # itself sends nothing, ever: the bundle is a download, and the
+    # send step is a mailto the operator's own mail app executes.
+
+    def _require_operator_key(request: Request) -> None:
+        """Gate for the diagnostics surfaces — the telemetry operator pattern: 503 while
+        RA_TELEMETRY_ADMIN_KEY is unset, 401 on a missing or wrong X-RA-Admin-Key header."""
+        admin_key = settings.telemetry.admin_key
+        if not admin_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Diagnostics are not configured (RA_TELEMETRY_ADMIN_KEY unset).",
+            )
+        provided = request.headers.get("x-ra-admin-key", "")
+        if not hmac.compare_digest(provided, admin_key):
+            raise HTTPException(
+                status_code=401,
+                detail="Provide a valid X-RA-Admin-Key header.",
+            )
+
+    def _capability_state() -> list[dict[str, Any]]:
+        """Provider capability table for the bundle: each provider's kind and whether it is armed —
+        presence booleans only, never a key value or a full URL."""
+        from urllib.parse import urlparse
+
+        market = settings.market
+
+        def entry(name: str, kind: str, armed: bool, base_url: str) -> dict[str, Any]:
+            """Build one capability row: provider name, kind (keyed/keyless), armed flag, and the
+            base host only."""
+            return {
+                "provider": name,
+                "kind": kind,
+                "armed": armed,
+                "host": urlparse(base_url).netloc,
+            }
+
+        return [
+            entry("sec_edgar", "keyless", True, settings.sec.company_url),
+            entry("stooq", "keyless", True, market.stooq_base_url),
+            entry("edinet", "keyed", bool(market.edinet_api_key), market.edinet_base_url),
+            entry("eia", "keyed", bool(market.eia_api_key), market.eia_base_url),
+            entry("fred", "keyed", bool(market.fred_api_key), market.fred_base_url),
+            entry("tiingo", "keyed", bool(market.tiingo_api_key), market.tiingo_base_url),
+            entry(
+                "alpha_vantage",
+                "keyed",
+                bool(market.alpha_vantage_key),
+                market.alpha_vantage_base_url,
+            ),
+            entry("treasury", "keyless", True, market.treasury_base_url),
+            entry("bank_of_canada", "keyless", True, market.boc_base_url),
+            entry("bcb", "keyless", True, market.bcb_base_url),
+            entry("abs", "keyless", True, market.abs_base_url),
+            entry("psa", "keyless", True, market.psa_base_url),
+            entry("statcan", "keyless", True, market.statcan_base_url),
+            entry("ecb", "keyless", True, market.ecb_base_url),
+            entry("bundesbank", "keyless", True, market.bundesbank_base_url),
+            entry("eurostat", "keyless", True, market.eurostat_base_url),
+            entry("boj", "keyless", True, market.boj_base_url),
+        ]
+
+    def _app_state(request: Request) -> dict[str, Any]:
+        """App state for the bundle: version, commit, uptime, and configuration presence as
+        booleans — never a configured value."""
+        started_at: datetime = request.app.state.started_at
+        recorder: CrashRecorder = request.app.state.crash_recorder
+        telemetry_recorder: TelemetryRecorder = request.app.state.telemetry
+        return {
+            "product": "Research Analyst",
+            "version": __version__,
+            "commit": _build_commit(),
+            "started_at_utc": started_at.isoformat(),
+            "uptime_seconds": round((datetime.now(UTC) - started_at).total_seconds(), 1),
+            "configuration_present": {
+                "stripe_secret_key": bool(settings.billing.stripe_secret_key),
+                "stripe_webhook_secret": bool(settings.billing.stripe_webhook_secret),
+                "api_key_store": bool(settings.billing.api_keys_file),
+                "telemetry_admin_key": bool(settings.telemetry.admin_key),
+                "edinet_api_key": bool(settings.market.edinet_api_key),
+                "eia_api_key": bool(settings.market.eia_api_key),
+                "fred_api_key": bool(settings.market.fred_api_key),
+            },
+            "telemetry": {
+                "persistent": telemetry_recorder.directory is not None,
+                "retention_days": settings.telemetry.retention_days,
+            },
+            "crash_capture": {
+                "persistent": recorder.persistent,
+                "records_total": recorder.total_count(),
+                "last_crash_at_utc": recorder.last_crash_at(),
+                "retention_days": settings.diagnostics.retention_days,
+            },
+        }
+
+    def _bundle_bytes(request: Request) -> bytes:
+        """Assemble the diagnostics bundle for this process: app state, capabilities, the recent
+        log extract (secret-scrubbed), and the crash records."""
+        recorder: CrashRecorder = request.app.state.crash_recorder
+        telemetry_recorder: TelemetryRecorder = request.app.state.telemetry
+        secrets = configured_secret_values(settings)
+        log_lines = [
+            scrub_secrets(line, secrets) for line in telemetry_recorder.recent_log_lines(200)
+        ]
+        return build_bundle(
+            version=__version__,
+            commit=_build_commit(),
+            generated_at=datetime.now(UTC).isoformat(),
+            app_state=_app_state(request),
+            capabilities=_capability_state(),
+            log_lines=log_lines,
+            crash_records=recorder.recent(50),
+            secret_values=secrets,
+        )
+
+    @app.get("/api/diagnostics")
+    async def diagnostics_index(request: Request) -> JSONResponse:
+        """The diagnostics surface: what the bundle holds, the crash-record count, and the
+        send-to-developer affordance (a mailto the operator's own mail app runs — this app sends
+        nothing). Operator-key gated, like the telemetry summary."""
+        _require_operator_key(request)
+        recorder: CrashRecorder = request.app.state.crash_recorder
+        return JSONResponse(
+            {
+                "product": "Research Analyst",
+                "version": __version__,
+                "commit": _build_commit(),
+                "bundle": {
+                    "endpoint": "/api/diagnostics/bundle",
+                    "sections": BUNDLE_SECTIONS,
+                    "contents": "Operational facts only — no user data, no secret values.",
+                },
+                "crash_records": {
+                    "total": recorder.total_count(),
+                    "last_crash_at_utc": recorder.last_crash_at(),
+                },
+                "send": {
+                    "to": DEVELOPER_EMAIL,
+                    "subject": send_subject(__version__, _build_commit()),
+                    "mailto": send_mailto(__version__, _build_commit()),
+                    "instructions": (
+                        "Download the bundle, attach it to an email in your own "
+                        "mail app, and send it. Research Analyst never sends "
+                        "anything itself."
+                    ),
+                },
+            }
+        )
+
+    @app.get("/api/diagnostics/bundle")
+    async def diagnostics_bundle(request: Request) -> Response:
+        """Download the full troubleshooting set as ONE .zip in a single action. Operator-key
+        gated; fails closed (500) rather than serve a bundle that would contain a configured
+        secret value."""
+        _require_operator_key(request)
+        try:
+            payload = _bundle_bytes(request)
+        except ValueError:
+            logger.error("diagnostics: bundle refused — secret-scan failure")
+            raise HTTPException(
+                status_code=500,
+                detail="Bundle assembly refused: it would contain a configured secret value.",
+            ) from None
+        filename = f"research-analyst-diagnostics-{datetime.now(UTC).date().isoformat()}.zip"
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     # ================================================================
     # Stripe billing (Stream A) — dormant until configured

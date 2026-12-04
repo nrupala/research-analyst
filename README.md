@@ -276,6 +276,10 @@ Resolve a company name or symbol to a listing (safe-confirm).
 
 Health check. Returns `{"status": "ok"}`.
 
+### `GET /api/diagnostics` · `GET /api/diagnostics/bundle`
+
+Operator diagnostics (see *Diagnostics & troubleshooting* below). Gated by the operator key (`X-RA-Admin-Key`, the same key as the telemetry summary) and dormant until `RA_TELEMETRY_ADMIN_KEY` is set. The first describes the bundle and the send-to-developer step; the second downloads the bundle itself as one `.zip`.
+
 ### `GET /api/docs`
 
 Interactive Swagger UI documentation.
@@ -335,6 +339,29 @@ All settings are environment-variable driven. No `.env` file required — defaul
 | `RA_SERVER_HOST` | `127.0.0.1` | Server bind host |
 | `RA_SERVER_PORT` | `8700` | Server bind port |
 | `RA_SERVER_REPORT_CACHE_TTL_SECONDS` | `86400` | Report cache outer cap (the end-of-day expiry applies first) |
+| `RA_TELEMETRY_ADMIN_KEY` | *(unset)* | Operator key for the telemetry summary and the diagnostics surfaces |
+| `RA_DIAGNOSTICS_DIRECTORY` | *(state dir)* | Where crash records persist (`crash-YYYY-MM-DD.jsonl`) |
+| `RA_DIAGNOSTICS_RETENTION_DAYS` | `90` | Crash-record retention window |
+
+---
+
+## Diagnostics & troubleshooting
+
+Research Analyst records its own operational evidence, so a failure on your machine is something you can show the developer — not just describe.
+
+**What it logs.** Every request is written to a structured request log (`requests-YYYY-MM-DD.jsonl` in the state directory): the route, the method, the status, the duration, and the caller's key *record id* — never the raw key, never an IP address, never a query string or a request body. The service also logs through Python's standard logging to the service journal.
+
+**What its failure records hold.** When something in the server process fails unhandled — a request that crashes, a background thread, the interpreter itself — the app writes its own crash record *before* it dies: the timestamp, the version and commit, the exception type, message and traceback, and the route template and method when a request was involved. Records persist as `crash-YYYY-MM-DD.jsonl` in the state directory (kept 90 days by default). They hold operational facts only — no user data — and any configured secret value is scrubbed from the text before it is written.
+
+**The bundle.** The full troubleshooting set — a manifest, the app state (version, commit, uptime, which configuration is present, as booleans only), the provider capability state, the most recent log lines, and the crash records — is one `.zip`, downloaded in one action:
+
+```
+GET /api/diagnostics/bundle        (header: X-RA-Admin-Key)
+```
+
+`GET /api/diagnostics` describes the bundle and the send step in the same gated form. Both endpoints follow the telemetry pattern: dormant (`503`) until `RA_TELEMETRY_ADMIN_KEY` is set, then `401` without the key. The public view stays what it has always been — `GET /api/health`, nothing more. As a final guard, the bundle is scanned before it is served: if a configured secret value somehow appeared in it, the download is refused rather than served.
+
+**How you send it.** Download the bundle, attach it to an email in *your own* mail app, and send it to **info@aimlds.org** with the subject the diagnostics surface gives you (it names the product, version and commit). Research Analyst itself never sends anything — it has no sending machinery and gains no network permission for this; the send is yours, only when you choose.
 
 ---
 
