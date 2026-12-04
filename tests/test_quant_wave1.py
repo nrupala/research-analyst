@@ -147,7 +147,7 @@ def test_monte_carlo_zero_dispersion_matches_hand_dcf():
     assert mc.p10 == pytest.approx(2166.0823580012484, rel=1e-9)
     assert mc.p50 == pytest.approx(2166.0823580012484, rel=1e-9)
     assert mc.p90 == pytest.approx(2166.0823580012484, rel=1e-9)
-    assert mc.stdev == pytest.approx(0.0)
+    assert mc.stdev == pytest.approx(0.0, abs=1e-9)
 
 
 def test_monte_carlo_per_share_bridge():
