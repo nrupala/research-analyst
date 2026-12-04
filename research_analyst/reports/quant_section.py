@@ -39,7 +39,17 @@ import statistics
 from typing import Any
 
 from ..models import Assumption, ReportSection
-from ..quant_engine import allocation, dupont, forensics, guards, trends, valuation
+from ..quant_engine import (
+    allocation,
+    backtest,
+    dupont,
+    forecast,
+    forensics,
+    guards,
+    history,
+    trends,
+    valuation,
+)
 from ..quant_engine.adapter import missing_series_inputs
 from ..quant_engine.series import SERIES_KEYS, StatementSeries
 
@@ -209,6 +219,15 @@ def compute_quant_results(
         for i in range(n)
     ]
     tax_latest = next((t for t in reversed(tax_rates) if t is not None), None)
+    # ---- Forensics, Wave 2: CCC decomposition + earnings quality ----
+    ccc = forensics.cash_conversion_cycle(series)
+    ccc_latest_row = next((row for row in reversed(ccc.rows) if row.ccc is not None), None)
+    if ccc_latest_row is None:
+        missing.append(
+            "cash_conversion_cycle (needs receivables, revenue, gross_profit, "
+            "inventory and accounts_payable in the same period)"
+        )
+    eq = forensics.earnings_quality_dashboard(series)
 
     # ---- Valuation ----
     ev = market.get("enterprise_value")
@@ -503,6 +522,44 @@ def compute_quant_results(
             "history for observed dispersions, and a discount rate"
         ]
         missing.append("monte_carlo_dcf (" + mc_block["missing"][0] + ")")
+    # ---- Valuation, Wave 2: mid-year DCF + assertive arithmetic forecast ----
+    midyear_ev: float | None = None
+    endofyear_ev: float | None = None
+    forecast_conclusion: str | None = None
+    forecast_steps: list[dict[str, Any]] = []
+    if discount_rate is not None and fcf_last is not None and rev_cagr is not None:
+        growth_path = [rev_cagr] * _EXPLICIT_YEARS
+        mid = valuation.dcf_midyear(fcf_last, growth_path, discount_rate, _TERMINAL_GROWTH)
+        if mid is not None:
+            midyear_ev = mid.enterprise_value
+            endofyear_ev = mid.end_of_year_enterprise_value
+        fc = forecast.assertive_forecast(fcf_last, growth_path, quantity="Free cash flow")
+        if fc is not None:
+            forecast_conclusion = fc.conclusion
+            forecast_steps = [
+                {"label": step.label, "expression": step.expression, "result": step.result}
+                for step in fc.steps
+            ]
+        assumptions.append(
+            f"Forward DCF / forecast growth = the observed revenue CAGR "
+            f"({_fmt(rev_cagr, pct=True)} over {period_range}) held flat for "
+            f"{_EXPLICIT_YEARS} years — an assumption, not observed data."
+        )
+    else:
+        missing.append(
+            "dcf_midyear / assertive_forecast (needs discount_rate, free_cash_flow "
+            "and a computable revenue CAGR)"
+        )
+    # Segment SOTP and the peer relative-valuation panel are engine
+    # capabilities whose inputs the providers do not supply yet.
+    missing.append(
+        "segment_dcf (needs segment-level FCF inputs — providers do not "
+        "supply segment statements)"
+    )
+    missing.append(
+        "relative_valuation_panel (needs peer statement series — not "
+        "supplied to the quant path)"
+    )
 
     # ---- Allocation ----
     iroic = allocation.incremental_roic(series)
@@ -591,6 +648,28 @@ def compute_quant_results(
         "source": series.source,
         "entries": lineage_entries,
     }
+    # ---- Backtest (Wave 2, E4): the framework as of 3 periods before the end ----
+    backtest_block: dict[str, Any] | None = None
+    if n >= 5:
+        bt = backtest.backtest_as_of(series, n - 4)
+        if bt is not None:
+            backtest_block = {
+                "as_of_period": bt.snapshot.as_of_period,
+                "periods_forward": bt.outcome.periods_forward,
+                "altman_z": bt.snapshot.altman_z,
+                "altman_zone": bt.snapshot.altman_zone,
+                "beneish_m": bt.snapshot.beneish_m,
+                "beneish_flag": bt.snapshot.beneish_flag,
+                "sloan_accruals": bt.snapshot.sloan_accruals,
+                "revenue_growth_realized": bt.outcome.revenue_growth_realized,
+                "fcf_growth_realized": bt.outcome.fcf_growth_realized,
+                "price_change": bt.outcome.price_change,
+            }
+    else:
+        missing.append("backtest (needs at least 5 periods for a 3-period forward window)")
+
+    # ---- History coverage (Wave 2, E1) ----
+    coverage = history.history_coverage(series)
 
     # Dedupe missing while preserving order.
     seen: set[str] = set()
@@ -630,6 +709,28 @@ def compute_quant_results(
             "beneish_missing": list(bm.missing),
             "sloan_accruals": sloan,
             "cash_conversion": cconv,
+            "ccc_latest": (
+                {
+                    "period": ccc_latest_row.period,
+                    "dso": ccc_latest_row.dso,
+                    "dio": ccc_latest_row.dio,
+                    "dpo": ccc_latest_row.dpo,
+                    "ccc": ccc_latest_row.ccc,
+                }
+                if ccc_latest_row is not None
+                else None
+            ),
+            "ccc_change_days": ccc.change_days,
+            "ccc_dso_contribution": ccc.dso_contribution,
+            "ccc_dio_contribution": ccc.dio_contribution,
+            "ccc_dpo_contribution": ccc.dpo_contribution,
+            "earnings_quality": {
+                "periods_compared": eq.periods_compared,
+                "periods_ocf_below_ni": eq.periods_ocf_below_ni,
+                "mean_accruals_ratio": eq.mean_accruals_ratio,
+                "latest_accruals_ratio": eq.latest_accruals_ratio,
+                "accruals_trend_per_period": eq.accruals_trend_per_period,
+            },
         },
         "valuation": {
             "graham_number": graham,
@@ -642,6 +743,10 @@ def compute_quant_results(
             "dcf_fade": dcf_fade_block,
             "monte_carlo": mc_block,
             "discount_rate_source": discount_rate_source,
+            "dcf_midyear_enterprise_value": midyear_ev,
+            "dcf_end_of_year_enterprise_value": endofyear_ev,
+            "forecast_conclusion": forecast_conclusion,
+            "forecast_steps": forecast_steps,
         },
         "mean_reversion": mean_reversion_block,
         "lineage": lineage_block,
@@ -658,6 +763,12 @@ def compute_quant_results(
             "debt_cagr": debtp.debt_cagr,
             "buyback_shares_cagr": bb.shares_cagr,
             "buyback_total_spent": bb.total_spent,
+        },
+        "backtest": backtest_block,
+        "history": {
+            "n_periods": coverage.n_periods,
+            "span_years": coverage.span_years,
+            "meets_10y_quarterly_target": coverage.meets_target,
         },
         "missing_inputs": missing_inputs,
         "assumptions": assumptions,
@@ -793,6 +904,23 @@ def render_quant_section(
         f"- **Cash conversion:** {_fmt(f['cash_conversion'], pct=True)} — "
         "operating_cash_flow / net_income"
     )
+    ccc_latest = f["ccc_latest"]
+    if ccc_latest is not None:
+        lines.append(
+            f"- **Cash conversion cycle ({ccc_latest['period']}):** "
+            f"{_fmt(ccc_latest['ccc'], digits=1)} days = DSO {_fmt(ccc_latest['dso'], digits=1)} "
+            f"+ DIO {_fmt(ccc_latest['dio'], digits=1)} - DPO {_fmt(ccc_latest['dpo'], digits=1)}"
+            f"; change over the window {_fmt(f['ccc_change_days'], digits=1)} days."
+        )
+    else:
+        lines.append("- **Cash conversion cycle:** n/a")
+    eqr = f["earnings_quality"]
+    lines.append(
+        f"- **Earnings quality:** operating cash flow ran below net income in "
+        f"{eqr['periods_ocf_below_ni']} of {eqr['periods_compared']} comparable period(s); "
+        f"mean Sloan accruals ratio {_fmt(eqr['mean_accruals_ratio'])}, "
+        f"latest {_fmt(eqr['latest_accruals_ratio'])}. Descriptive screen, not a verdict."
+    )
     lines.append("")
 
     lines.append("### Valuation Checks")
@@ -817,7 +945,18 @@ def render_quant_section(
         f"| Implied perpetual growth | {_fmt(v['implied_perpetual_growth'], pct=True)} | "
         "Gordon algebra: g = (EV×r − FCF) / (EV + FCF) |"
     )
+    lines.append(
+        f"| Forward DCF, mid-year convention | {_fmt(v['dcf_midyear_enterprise_value'])} "
+        f"{currency} | FCF discounted at (1+r)^(t - 0.5); same inputs give "
+        f"{_fmt(v['dcf_end_of_year_enterprise_value'])} {currency} end-of-year |"
+    )
     lines.append("")
+    if v["forecast_conclusion"] is not None:
+        lines.append(f"**Forecast (assertive arithmetic):** {v['forecast_conclusion']}")
+        lines.append("")
+        for step in v["forecast_steps"]:
+            lines.append(f"- {step['label']}: {step['expression']}")
+        lines.append("")
 
     wb = v["wacc_buildup"]
     lines.append("### WACC Build-Up (CAPM / Hamada)")
@@ -970,6 +1109,21 @@ def render_quant_section(
         f"total spent {_fmt(a['buyback_total_spent'])} {currency}."
     )
     lines.append("")
+
+    bt = r["backtest"]
+    if bt is not None:
+        lines.append("### Backtest — the framework as of three periods ago")
+        lines.append("")
+        lines.append(
+            f"As of {bt['as_of_period']}: Altman Z {_fmt(bt['altman_z'])} "
+            f"(zone {bt['altman_zone'] or 'n/a'}), Beneish M {_fmt(bt['beneish_m'])}, "
+            f"Sloan accruals {_fmt(bt['sloan_accruals'])}. In the "
+            f"{bt['periods_forward']} period(s) that followed, revenue changed "
+            f"{_fmt(bt['revenue_growth_realized'], pct=True)} and free cash flow "
+            f"{_fmt(bt['fcf_growth_realized'], pct=True)}. Shown side by side for "
+            "study; the screens are not predictions and this is not a scorecard."
+        )
+        lines.append("")
 
     lines.append("### Missing inputs")
     lines.append("")

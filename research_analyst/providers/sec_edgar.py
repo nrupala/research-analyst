@@ -176,6 +176,229 @@ class _LRUCache:
         self._cache[key] = value
 
 
+#: XBRL concepts read as quarterly FLOWS (duration of roughly one quarter).
+_QUARTERLY_FLOW_CONCEPTS: dict[str, tuple[str, str]] = {
+    "revenue": ("us-gaap", "Revenues"),
+    "revenue_alt": ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
+    "net_income": ("us-gaap", "NetIncomeLoss"),
+    "gross_profit": ("us-gaap", "GrossProfit"),
+    "cost_of_revenue": ("us-gaap", "CostOfGoodsAndServicesSold"),
+    "operating_income": ("us-gaap", "OperatingIncomeLoss"),
+    "ebitda": ("us-gaap", "EarningsBeforeInterestTaxesDepreciationAndAmortization"),
+    "ebit": ("us-gaap", "EarningsBeforeInterestAndTaxesItem"),
+    "operating_cf": ("us-gaap", "NetCashProvidedByOperatingActivities"),
+    "capex": ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+    "eps_diluted": ("us-gaap", "EarningsPerShareDiluted"),
+    "shares_diluted": ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+    "dividends": ("us-gaap", "PaymentsOfDividends"),
+    "buybacks": ("us-gaap", "PaymentsForRepurchaseOfCommonStock"),
+    "interest_expense": ("us-gaap", "InterestExpense"),
+    "tax_expense": ("us-gaap", "IncomeTaxExpenseBenefit"),
+    "sga_expense": ("us-gaap", "SellingGeneralAndAdministrativeExpense"),
+    "dep_amort": ("us-gaap", "DepreciationDepletionAndAmortization"),
+}
+
+#: XBRL concepts read as quarterly INSTANTS (balance-sheet stocks at period end).
+_QUARTERLY_INSTANT_CONCEPTS: dict[str, tuple[str, str]] = {
+    "total_assets": ("us-gaap", "Assets"),
+    "total_liabilities": ("us-gaap", "Liabilities"),
+    "total_equity": ("us-gaap", "StockholdersEquity"),
+    "cash": ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
+    "total_debt": ("us-gaap", "LongTermDebt"),
+    "current_assets": ("us-gaap", "AssetsCurrent"),
+    "current_liabilities": ("us-gaap", "LiabilitiesCurrent"),
+    "retained_earnings": ("us-gaap", "RetainedEarningsAccumulatedDeficit"),
+    "ppe_net": ("us-gaap", "PropertyPlantAndEquipmentNet"),
+    "receivables": ("us-gaap", "AccountsReceivableNetCurrent"),
+    "shares_outstanding": ("us-gaap", "CommonStockSharesOutstanding"),
+}
+
+#: Forms whose facts may carry quarterly values.
+_QUARTERLY_FORMS = ("10-Q", "10-Q/A", "10-K", "10-K/A")
+
+#: A quarterly flow duration, in days: calendar quarters run 89-92 days and
+#: 13-week fiscal quarters 91; year-to-date spans (~180/~270) and annual
+#: spans (~365) fall outside this window and are excluded by construction.
+_QUARTER_MIN_DAYS = 75
+_QUARTER_MAX_DAYS = 105
+
+
+def _quarter_label(end_date: date) -> str:
+    """Calendar-quarter label for a period end date, e.g. "Q3 2025".
+
+    The label names the calendar quarter containing the period end; a
+    filer's fiscal-quarter numbering may differ.
+    """
+    return f"Q{(end_date.month - 1) // 3 + 1} {end_date.year}"
+
+
+def parse_quarterly_statements(
+    facts: dict[str, Any], quarters: int = 40
+) -> list[FinancialStatement]:
+    """Build quarterly FinancialStatements from a companyfacts document.
+
+    Pure function over the SEC companyfacts JSON shape (the same document
+    :meth:`SECEdgarProvider.get_financials` reads for annuals), so it is
+    testable without network access.
+
+    Flow concepts are accepted only when the fact's duration (end - start)
+    is one quarter (75-105 days): companyfacts carries quarter-to-date,
+    year-to-date, and annual spans side by side, and only the ~90-day
+    spans are single quarters. Instant concepts are read at their period
+    end. Values are keyed by period end date; on duplicates the last
+    non-null value wins (the annual path's rule). Returns at most
+    `quarters` statements, most recent first, ``is_annual=False``.
+    Quarters a filer did not report simply do not appear - gaps stay
+    gaps, never fabricated.
+    """
+    period_data: dict[str, dict[str, Any]] = {}
+
+    def _units(taxonomy: str, concept: str) -> list[dict[str, Any]]:
+        concept_doc = facts.get(taxonomy, {}).get(concept, {})
+        units = concept_doc.get("units", {})
+        values: list[dict[str, Any]] = units.get(
+            "USD", units.get("shares", units.get("pure", []))
+        )
+        return values
+
+    def _record(end_str: str, field_name: str, entry: dict[str, Any]) -> None:
+        val = entry.get("val")
+        if val is not None:
+            period_data.setdefault(end_str, {})[field_name] = val
+
+    for field_name, (taxonomy, concept) in _QUARTERLY_FLOW_CONCEPTS.items():
+        for entry in _units(taxonomy, concept):
+            if entry.get("form", "") not in _QUARTERLY_FORMS:
+                continue
+            start_str, end_str = entry.get("start", ""), entry.get("end", "")
+            if not start_str or not end_str:
+                continue
+            try:
+                span = (
+                    datetime.strptime(end_str, "%Y-%m-%d").date()
+                    - datetime.strptime(start_str, "%Y-%m-%d").date()
+                ).days
+            except ValueError:
+                continue
+            if _QUARTER_MIN_DAYS <= span <= _QUARTER_MAX_DAYS:
+                _record(end_str, field_name, entry)
+
+    for field_name, (taxonomy, concept) in _QUARTERLY_INSTANT_CONCEPTS.items():
+        for entry in _units(taxonomy, concept):
+            if entry.get("form", "") not in _QUARTERLY_FORMS:
+                continue
+            if entry.get("start"):
+                continue  # instants carry no start date
+            end_str = entry.get("end", "")
+            if end_str:
+                _record(end_str, field_name, entry)
+
+    if not period_data:
+        return []
+
+    sorted_periods = sorted(period_data.keys(), reverse=True)[:quarters]
+    statements: list[FinancialStatement] = []
+    for end_str in sorted_periods:
+        d = period_data[end_str]
+        try:
+            end_date = datetime.strptime(end_str, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+
+        revenue = _safe_decimal(d.get("revenue") or d.get("revenue_alt"))
+        gross_profit = _safe_decimal(d.get("gross_profit"))
+        operating_income = _safe_decimal(d.get("operating_income"))
+        net_income = _safe_decimal(d.get("net_income"))
+        ebit = _safe_decimal(d.get("ebit")) or operating_income
+
+        gross_margin = (
+            float(gross_profit / revenue) if gross_profit and revenue and revenue != 0 else None
+        )
+        op_margin = (
+            float(operating_income / revenue)
+            if operating_income and revenue and revenue != 0
+            else None
+        )
+        net_margin = (
+            float(net_income / revenue) if net_income and revenue and revenue != 0 else None
+        )
+
+        total_assets = _safe_decimal(d.get("total_assets"))
+        total_equity = _safe_decimal(d.get("total_equity"))
+        total_debt = _safe_decimal(d.get("total_debt"))
+        cash = _safe_decimal(d.get("cash"))
+        operating_cf = _safe_decimal(d.get("operating_cf"))
+        capex_val = _safe_decimal(d.get("capex"))
+        fcf = (
+            operating_cf - capex_val
+            if operating_cf is not None and capex_val is not None
+            else None
+        )
+        net_debt = total_debt - cash if total_debt is not None and cash is not None else None
+        roe = (
+            float(net_income / total_equity)
+            if net_income and total_equity and total_equity != 0
+            else None
+        )
+        roa = (
+            float(net_income / total_assets)
+            if net_income and total_assets and total_assets != 0
+            else None
+        )
+        d_e = (
+            float(total_debt / total_equity)
+            if total_debt and total_equity and total_equity != 0
+            else None
+        )
+
+        statements.append(
+            FinancialStatement(
+                period=_quarter_label(end_date),
+                period_end_date=end_date,
+                is_annual=False,
+                revenue=revenue,
+                cost_of_revenue=_safe_decimal(d.get("cost_of_revenue")),
+                gross_profit=gross_profit,
+                operating_income=operating_income,
+                ebitda=_safe_decimal(d.get("ebitda")),
+                ebit=ebit,
+                net_income=net_income,
+                eps_diluted=_safe_float(d.get("eps_diluted")),
+                shares_diluted=_safe_int(d.get("shares_diluted")),
+                shares_outstanding=_safe_int(d.get("shares_outstanding")),
+                interest_expense=_safe_decimal(d.get("interest_expense")),
+                tax_expense=_safe_decimal(d.get("tax_expense")),
+                sga_expense=_safe_decimal(d.get("sga_expense")),
+                depreciation_amortization=_safe_decimal(d.get("dep_amort")),
+                gross_margin=gross_margin,
+                operating_margin=op_margin,
+                net_margin=net_margin,
+                total_assets=total_assets,
+                total_liabilities=_safe_decimal(d.get("total_liabilities")),
+                total_equity=total_equity,
+                cash_and_equivalents=cash,
+                total_debt=total_debt,
+                net_debt=net_debt,
+                current_assets=_safe_decimal(d.get("current_assets")),
+                current_liabilities=_safe_decimal(d.get("current_liabilities")),
+                retained_earnings=_safe_decimal(d.get("retained_earnings")),
+                ppe_net=_safe_decimal(d.get("ppe_net")),
+                receivables=_safe_decimal(d.get("receivables")),
+                operating_cash_flow=operating_cf,
+                capex=capex_val,
+                free_cash_flow=fcf,
+                dividends_paid=_safe_decimal(d.get("dividends")),
+                share_buybacks=_safe_decimal(d.get("buybacks")),
+                roe=roe,
+                roa=roa,
+                debt_to_equity=d_e,
+            )
+        )
+
+    return statements
+
+
+
 class SECEdgarProvider:
     """Async SEC EDGAR data provider.
 
@@ -580,6 +803,33 @@ class SECEdgarProvider:
                 )
             )
 
+        return statements
+
+
+    async def get_quarterly_financials(
+        self, ticker: str, quarters: int = 40
+    ) -> list[FinancialStatement]:
+        """Fetch quarterly financial statements from SEC XBRL (10-Q facts).
+
+        The 10-year quarterly history path (quant item E1): parses the
+        same companyfacts document as :meth:`get_financials`, keeping
+        only single-quarter durations for flow items and period-end
+        instants for balance-sheet items - see
+        :func:`parse_quarterly_statements`. Returns up to `quarters`
+        statements (default 40 = 10 years), most recent first. Falls
+        back to an empty list when XBRL data is unavailable.
+        """
+        ticker = _sanitize_ticker(ticker)
+        cik = await self._resolve_cik(ticker)
+        url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+        try:
+            data = await self._get(url)
+        except Exception as e:
+            logger.warning("Quarterly XBRL fetch failed for %s: %s", ticker, e)
+            return []
+        statements = parse_quarterly_statements(data.get("facts", {}), quarters)
+        if not statements:
+            logger.warning("No quarterly XBRL data available for %s", ticker)
         return statements
 
     # ------------------------------------------------------------------

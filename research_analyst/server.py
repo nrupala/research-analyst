@@ -1347,6 +1347,8 @@ def create_app(
                 contributions=ev_contribs,
                 reason=ev_reason,
             ),
+            backtest=results["backtest"],
+            history=results["history"],
             missing_inputs=results["missing_inputs"],
             assumptions=results["assumptions"],
         )

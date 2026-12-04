@@ -86,6 +86,59 @@ timeframe?, custom_assumptions?}`) and returns a `scenario_id` and a
 `share_token`; the share link is the credential, so treat it like a
 password.
 
+### Quant payload — method-depth blocks (Wave 2)
+
+The quant payload (`GET /api/research/quant`, and the MCP `quant` tool,
+which serves the identical study) additionally carries:
+
+- `forensics.ccc_latest` / `ccc_change_days` / `ccc_dso_contribution` /
+  `ccc_dio_contribution` / `ccc_dpo_contribution` — the cash conversion
+  cycle (DSO + DIO − DPO) for the latest computable period and the
+  first→last change attribution (D2). `ccc_latest` is `null`, with a
+  naming entry in `missing_inputs`, when receivables, revenue, gross
+  profit, inventory, and accounts payable do not coexist in any period.
+- `forensics.earnings_quality` — per-study summary of the
+  earnings-quality dashboard (D3): `periods_compared`,
+  `periods_ocf_below_ni`, `mean_accruals_ratio`,
+  `latest_accruals_ratio`, `accruals_trend_per_period` (least-squares
+  slope of the Sloan accruals ratio). Descriptive screen, not a verdict.
+- `valuation.dcf_midyear_enterprise_value` /
+  `valuation.dcf_end_of_year_enterprise_value` — a forward DCF of the
+  latest free cash flow grown at the observed revenue CAGR for five
+  years (an assumption, named in `assumptions`), discounted under the
+  mid-year convention (A7: flow *t* at (1+r)^(t−0.5)) beside the same
+  inputs under the end-of-year convention.
+- `valuation.forecast_conclusion` / `valuation.forecast_steps` — the
+  assertive arithmetic forecast (A4): a plain-language conclusion plus
+  the full step trace (`label`, `expression`, `result`) so every
+  projected number can be re-performed by hand.
+- `backtest` — the point-in-time backtest (E4): the framework's screens
+  computed on the series truncated three periods before the end
+  (`as_of_period`, Altman/Beneish/Sloan as of then), beside the realized
+  revenue/FCF growth and price change over the forward window. `null`
+  when fewer than five periods exist.
+- `history` — statement-history coverage (E1): `n_periods`,
+  `span_years`, `meets_10y_quarterly_target` (40 periods).
+
+Two Wave 2 capabilities are engine-level only for now, and the payload
+says so in `missing_inputs` rather than inventing their inputs:
+`segment_dcf` (A5, sum-of-the-parts DCF in
+`research_analyst.quant_engine.segments`) needs segment-level
+statements the providers do not supply, and
+`relative_valuation_panel` (A6, Magic Formula peer ranking plus a
+multiples panel in `research_analyst.quant_engine.peers`) needs peer
+statement series the quant path does not fetch. Both are importable
+Python APIs with hand-verified tests.
+
+The 10-year quarterly history path (E1) is
+`SECEdgarProvider.get_quarterly_financials(ticker, quarters=40)`: it
+parses the SEC companyfacts document keeping only single-quarter
+(~90-day) durations for flow items and period-end instants for
+balance-sheet items, returning `is_annual=False` statements;
+`research_analyst.quant_engine.history` assembles trailing-twelve-month
+series from quarterly flows and reports per-key coverage. Quarters a
+filer did not report do not appear — gaps stay gaps.
+
 ### Request bodies
 
 ```jsonc

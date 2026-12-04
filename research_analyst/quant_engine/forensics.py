@@ -401,3 +401,192 @@ def working_capital_days(s: StatementSeries, i: int) -> WorkingCapitalDays | Non
         dio=ratio_days(inv, cogs),
         dpo=ratio_days(ap, cogs),
     )
+
+
+@dataclass
+class CccRow:
+    """One period of the cash-conversion-cycle decomposition."""
+
+    period: str
+    dso: float | None
+    dio: float | None
+    dpo: float | None
+    ccc: float | None
+
+
+@dataclass
+class CccDecomposition:
+    """CCC rows plus the first-to-last change attribution."""
+
+    rows: list[CccRow]
+    first_ccc: float | None
+    last_ccc: float | None
+    change_days: float | None
+    dso_contribution: float | None
+    dio_contribution: float | None
+    dpo_contribution: float | None
+
+
+def cash_conversion_cycle(s: StatementSeries) -> CccDecomposition:
+    """Cash conversion cycle (CCC) decomposition for every period.
+
+    CCC = DSO + DIO - DPO, built from :func:`working_capital_days`.
+    The change between the first and last computable periods is
+    attributed to its three drivers: dCCC = dDSO + dDIO - dDPO, so a
+    lengthening cycle is explained by collections (DSO), inventory
+    (DIO), or payables (DPO) rather than reported as a bare delta.
+    Periods whose inputs are missing keep their row with None fields -
+    gaps are shown, never interpolated.
+    """
+    rows: list[CccRow] = []
+    for i in range(len(s.periods)):
+        wcd = working_capital_days(s, i)
+        period = s.periods[i].period
+        if wcd is None:
+            rows.append(CccRow(period, None, None, None, None))
+            continue
+        dso = wcd.dso
+        dio = wcd.dio
+        dpo = wcd.dpo
+        ccc: float | None
+        if dso is not None and dio is not None and dpo is not None:
+            ccc = dso + dio - dpo
+        else:
+            ccc = None
+        rows.append(CccRow(period, dso, dio, dpo, ccc))
+
+    computable = [r for r in rows if r.ccc is not None]
+    if len(computable) < 2:
+        only = computable[0].ccc if computable else None
+        return CccDecomposition(
+            rows=rows,
+            first_ccc=only,
+            last_ccc=only,
+            change_days=None,
+            dso_contribution=None,
+            dio_contribution=None,
+            dpo_contribution=None,
+        )
+
+    first = computable[0]
+    last = computable[-1]
+    assert first.ccc is not None and last.ccc is not None
+    change = last.ccc - first.ccc
+
+    dso_contrib: float | None = None
+    dio_contrib: float | None = None
+    dpo_contrib: float | None = None
+    if (
+        first.dso is not None
+        and last.dso is not None
+        and first.dio is not None
+        and last.dio is not None
+        and first.dpo is not None
+        and last.dpo is not None
+    ):
+        dso_contrib = last.dso - first.dso
+        dio_contrib = last.dio - first.dio
+        dpo_contrib = -(last.dpo - first.dpo)
+
+    return CccDecomposition(
+        rows=rows,
+        first_ccc=first.ccc,
+        last_ccc=last.ccc,
+        change_days=change,
+        dso_contribution=dso_contrib,
+        dio_contribution=dio_contrib,
+        dpo_contribution=dpo_contrib,
+    )
+
+
+@dataclass
+class EarningsQualityRow:
+    """One period of the earnings-quality dashboard."""
+
+    period: str
+    net_income: float | None
+    operating_cash_flow: float | None
+    divergence: float | None
+    accruals_ratio: float | None
+    cash_conversion: float | None
+
+
+@dataclass
+class EarningsQualityDashboard:
+    """Summary of :func:`earnings_quality_dashboard` (descriptive screen)."""
+
+    rows: list[EarningsQualityRow]
+    periods_ocf_below_ni: int
+    periods_compared: int
+    mean_accruals_ratio: float | None
+    latest_accruals_ratio: float | None
+    accruals_trend_per_period: float | None
+
+
+def earnings_quality_dashboard(s: StatementSeries) -> EarningsQualityDashboard:
+    """Earnings-quality dashboard: one row per period plus summary stats.
+
+    Each row places net income beside operating cash flow, their
+    divergence (OCF - NI), the Sloan accruals ratio, and cash
+    conversion. The summary counts how often OCF ran below NI and fits
+    the accruals trend. A persistently positive accruals ratio with
+    OCF below NI is the classic low-earnings-quality pattern
+    (Sloan, 1996) - stated descriptively; this is a screen, not a
+    verdict on any company.
+    """
+    rows: list[EarningsQualityRow] = []
+    ocf_below_ni = 0
+    compared = 0
+    for i in range(len(s.periods)):
+        ni = _at(s.net_income, i)
+        ocf = _at(s.operating_cash_flow, i)
+        ta = _at(s.total_assets, i)
+        period = s.periods[i].period
+        divergence: float | None
+        if ocf is not None and ni is not None:
+            divergence = ocf - ni
+            compared += 1
+            if ocf < ni:
+                ocf_below_ni += 1
+        else:
+            divergence = None
+        accruals_ratio = sloan_accruals(ni, ocf, ta)
+        cc = cash_conversion(ocf, ni)
+        rows.append(
+            EarningsQualityRow(
+                period=period,
+                net_income=ni,
+                operating_cash_flow=ocf,
+                divergence=divergence,
+                accruals_ratio=accruals_ratio,
+                cash_conversion=cc,
+            )
+        )
+
+    computable: list[tuple[int, float]] = [
+        (i, r.accruals_ratio) for i, r in enumerate(rows) if r.accruals_ratio is not None
+    ]
+    ratios = [v for _, v in computable]
+    mean_ratio: float | None = sum(ratios) / len(ratios) if ratios else None
+    latest_ratio: float | None = ratios[-1] if ratios else None
+
+    slope: float | None = None
+    if len(computable) >= 2:
+        xs = [float(x) for x, _ in computable]
+        ys = [y for _, y in computable]
+        n = len(xs)
+        mean_x = sum(xs) / n
+        mean_y = sum(ys) / n
+        cov = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+        var_x = sum((x - mean_x) ** 2 for x in xs)
+        if var_x != 0.0:
+            slope = cov / var_x
+
+    return EarningsQualityDashboard(
+        rows=rows,
+        periods_ocf_below_ni=ocf_below_ni,
+        periods_compared=compared,
+        mean_accruals_ratio=mean_ratio,
+        latest_accruals_ratio=latest_ratio,
+        accruals_trend_per_period=slope,
+    )

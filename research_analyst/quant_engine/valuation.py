@@ -880,3 +880,88 @@ def monte_carlo_dcf(
         n_excluded=n_excluded,
         missing=missing,
     )
+
+
+@dataclass
+class DcfMidYearResult:
+    #: Total PV under the mid-year timing rule.
+    enterprise_value: float
+    #: PV of the explicit-period flows.
+    pv_explicit: float
+    #: PV of the terminal value.
+    pv_terminal: float
+    #: Undiscounted projected flows, same values as dcf().
+    cash_flows: list[float | None]
+    #: The stub input used for the first-year timing.
+    stub_fraction: float
+    #: What plain dcf() returns on the same inputs.
+    end_of_year_enterprise_value: float
+
+
+def dcf_midyear(
+    fcf0: float | None,
+    growth_rates: list[float],
+    discount_rate: float | None,
+    terminal_growth: float | None,
+    *,
+    stub_fraction: float = 1.0,
+) -> DcfMidYearResult | None:
+    """Value projected FCFs with a mid-year discounting convention.
+
+    Timing rule, reproducible by hand: let s = stub_fraction be the fraction of
+    the first projection year remaining until the first cash flow. Project
+    FCF_t = fcf0 * prod_{i=1..t} (1 + g_i) exactly as dcf() does. Flow t
+    (1-based) is discounted at exponent e_t = (t - 1) + s - 0.5, floored at 0:
+    PV_t = FCF_t / (1 + r) ** max(e_t, 0). The -0.5 assumes cash arrives mid
+    period on average, so with s = 1.0 the exponents are 0.5, 1.5, 2.5, ...,
+    the textbook mid-year convention. The floor binds only for t = 1 when
+    s < 0.5; callers should prefer s in [0.5, 1.0]. The terminal value
+    TV_n = FCF_n * (1 + g) / (r - g) is discounted at the same exponent as the
+    last explicit flow, max((n - 1) + s - 0.5, 0). For r > 0 the mid-year
+    enterprise value is >= the end-of-year value because receipts are assumed
+    sooner on average. Returns None on invalid inputs.
+    """
+    if fcf0 is None or not math.isfinite(fcf0):
+        return None
+    if discount_rate is None or not math.isfinite(discount_rate):
+        return None
+    if terminal_growth is None or not math.isfinite(terminal_growth):
+        return None
+    if not growth_rates or any(not math.isfinite(g) for g in growth_rates):
+        return None
+    if discount_rate <= terminal_growth:
+        return None
+    if not math.isfinite(stub_fraction) or not 0.0 < stub_fraction <= 1.0:
+        return None
+
+    base = dcf(fcf0, growth_rates, discount_rate, terminal_growth)
+    if base is None:
+        return None
+
+    r = discount_rate
+    g = terminal_growth
+    n = len(growth_rates)
+
+    cash_flows: list[float | None] = []
+    pv_explicit = 0.0
+    flow = fcf0
+    for t, growth in enumerate(growth_rates, start=1):
+        flow *= 1.0 + growth
+        cash_flows.append(flow)
+        exponent = max((t - 1) + stub_fraction - 0.5, 0.0)
+        pv_explicit += flow / (1.0 + r) ** exponent
+
+    last_flow = cash_flows[-1]
+    assert last_flow is not None
+    terminal_value = last_flow * (1.0 + g) / (r - g)
+    terminal_exponent = max((n - 1) + stub_fraction - 0.5, 0.0)
+    pv_terminal = terminal_value / (1.0 + r) ** terminal_exponent
+
+    return DcfMidYearResult(
+        enterprise_value=pv_explicit + pv_terminal,
+        pv_explicit=pv_explicit,
+        pv_terminal=pv_terminal,
+        cash_flows=cash_flows,
+        stub_fraction=stub_fraction,
+        end_of_year_enterprise_value=base.enterprise_value,
+    )

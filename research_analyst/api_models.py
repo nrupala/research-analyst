@@ -158,6 +158,22 @@ class QuantDupontPayload(BaseModel):
     attribution: QuantDupontAttribution | None = None
 
 
+class QuantCccLatest(BaseModel):
+    period: str
+    dso: float | None = None
+    dio: float | None = None
+    dpo: float | None = None
+    ccc: float | None = None
+
+
+class QuantEarningsQualityPayload(BaseModel):
+    periods_compared: int = 0
+    periods_ocf_below_ni: int = 0
+    mean_accruals_ratio: float | None = None
+    latest_accruals_ratio: float | None = None
+    accruals_trend_per_period: float | None = None
+
+
 class QuantForensicsPayload(BaseModel):
     altman_z: float | None = None
     altman_zone: str | None = None
@@ -167,6 +183,21 @@ class QuantForensicsPayload(BaseModel):
     beneish_missing: list[str] = Field(default_factory=list)
     sloan_accruals: float | None = None
     cash_conversion: float | None = None
+    # Wave 2 (D2/D3): cash-conversion-cycle decomposition + earnings quality.
+    ccc_latest: QuantCccLatest | None = None
+    ccc_change_days: float | None = None
+    ccc_dso_contribution: float | None = None
+    ccc_dio_contribution: float | None = None
+    ccc_dpo_contribution: float | None = None
+    earnings_quality: QuantEarningsQualityPayload = Field(
+        default_factory=QuantEarningsQualityPayload
+    )
+
+
+class QuantForecastStep(BaseModel):
+    label: str
+    expression: str
+    result: float
 
 
 class QuantSensitivityAxis(BaseModel):
@@ -260,6 +291,11 @@ class QuantValuationPayload(BaseModel):
     dcf_fade: QuantDcfFadePayload = Field(default_factory=QuantDcfFadePayload)
     monte_carlo: QuantMonteCarloPayload = Field(default_factory=QuantMonteCarloPayload)
     discount_rate_source: str | None = None
+    # Wave 2 (A7/A4): mid-year vs end-of-year forward DCF + assertive forecast.
+    dcf_midyear_enterprise_value: float | None = None
+    dcf_end_of_year_enterprise_value: float | None = None
+    forecast_conclusion: str | None = None
+    forecast_steps: list[QuantForecastStep] = Field(default_factory=list)
 
 
 class QuantReversionSeriesPayload(BaseModel):
@@ -322,6 +358,25 @@ class QuantExpectedValuePayload(BaseModel):
     reason: str | None = None
 
 
+class QuantBacktestPayload(BaseModel):
+    as_of_period: str
+    periods_forward: int
+    altman_z: float | None = None
+    altman_zone: str | None = None
+    beneish_m: float | None = None
+    beneish_flag: bool | None = None
+    sloan_accruals: float | None = None
+    revenue_growth_realized: float | None = None
+    fcf_growth_realized: float | None = None
+    price_change: float | None = None
+
+
+class QuantHistoryPayload(BaseModel):
+    n_periods: int = 0
+    span_years: float | None = None
+    meets_10y_quarterly_target: bool = False
+
+
 class QuantAPIResponse(BaseModel):
     schema_version: str = SCHEMA_VERSION
     ticker: str
@@ -343,6 +398,9 @@ class QuantAPIResponse(BaseModel):
     )
     lineage: QuantLineagePayload = Field(default_factory=QuantLineagePayload)
     expected_value: QuantExpectedValuePayload = Field(default_factory=QuantExpectedValuePayload)
+    # Wave 2 (E4/E1): point-in-time backtest + history coverage.
+    backtest: QuantBacktestPayload | None = None
+    history: QuantHistoryPayload = Field(default_factory=QuantHistoryPayload)
     missing_inputs: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
 
