@@ -33,14 +33,19 @@ container via viewBox (width=100%).
 from __future__ import annotations
 
 import io
+import itertools
 import re
 from typing import Any
+from xml.sax.saxutils import escape
 
 # MPLCONFIGDIR is already resolved by research_analyst/__init__.py, which runs
 # before this module and before matplotlib resolves its config dir.
 import matplotlib
 
 matplotlib.use("Agg")
+# Playbook Rules 25/27/30: chart labels stay real text in the SVG output —
+# greppable numbers and screen-reader access — never outlined paths.
+matplotlib.rcParams["svg.fonttype"] = "none"
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
@@ -69,6 +74,10 @@ C = {
 FONT = "DejaVu Sans"
 FIG_WIDTH, FIG_HEIGHT = 9.6, 5.4
 DPI = 100
+
+# Per-chart suffix for the accessible <title>/<desc> ids injected by _to_svg,
+# so several charts embedded in one report page never share an id.
+_SVG_IDS = itertools.count(1)
 
 
 def _new_ax(fig: Any) -> Any:
@@ -101,12 +110,19 @@ def _int(v: float) -> str:
 
 
 def _title(fig: Any, text: str) -> None:
-    """Set a figure's bold navy suptitle at the top edge."""
+    """Set a figure's bold navy suptitle at the top edge, remembering the text
+    so _to_svg can reuse it as the accessible <title> (Rule 27)."""
+    fig._chart_title = text
     fig.suptitle(text, fontsize=13, fontweight="bold", color=C["navy"], y=0.99)
 
 
-def _to_svg(fig: Any) -> str:
-    """Render to SVG and make it fluid (width=100%, viewBox preserves ratio)."""
+def _to_svg(fig: Any, desc: str | None = None) -> str:
+    """Render to SVG and make it fluid (width=100%, viewBox preserves ratio).
+
+    Also makes the file well-formed XML (Rule 30) and injects the
+    accessible-SVG pattern (Rule 27): role="img", a <title> from the chart
+    title, and a <desc> from the caller's caption text.
+    """
     buf = io.StringIO()
     fig.savefig(buf, format="svg", bbox_inches="tight", transparent=False, facecolor="white")
     plt.close(fig)
@@ -114,13 +130,39 @@ def _to_svg(fig: Any) -> str:
     # matplotlib root <svg> has width/height in pt; swap to fluid 100% width.
     svg = re.sub(
         r'<svg[^>]*width="[^"]*"[^>]*height="[^"]*"[^>]*viewBox',
-        '<svg xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto" viewBox',
+        '<svg xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto" viewBox',
         svg,
         count=1,
     )
     # Drop matplotlib's XML declaration + DOCTYPE so the div embed is clean.
     svg = re.sub(r"<\?xml[^>]*\?>\s*", "", svg, count=1)
     svg = re.sub(r"<!DOCTYPE[^>]*>\s*", "", svg, count=1)
+    # The fluid-width rewrite above leaves matplotlib's own xmlns behind as a
+    # duplicate attribute; drop it so the file is well-formed XML (Rule 30).
+    svg = re.sub(
+        r'(<svg[^>]*xmlns="http://www\.w3\.org/2000/svg"[^>]*?)'
+        r' xmlns="http://www\.w3\.org/2000/svg"',
+        r"\1",
+        svg,
+        count=1,
+    )
+    # Accessible-SVG pattern (Rule 27), injected here so every builder gets
+    # it at once. Ids carry a per-chart suffix: several charts share a page.
+    n = next(_SVG_IDS)
+    title_text = getattr(fig, "_chart_title", "") or "Chart"
+    inject = (
+        r"\1"
+        + f'<title id="fig-title-{n}">{escape(title_text)}</title>'
+        + f'<desc id="fig-desc-{n}">{escape(desc or title_text)}</desc>'
+    )
+    svg = re.sub(r"(<svg[^>]*>)", inject, svg, count=1)
+    svg = re.sub(
+        r"<svg\b",
+        f'<svg role="img" aria-labelledby="fig-title-{n} fig-desc-{n}"',
+        svg,
+        count=1,
+    )
     return svg.strip()
 
 
@@ -189,14 +231,16 @@ def svg_financial_trends(
     lines2, labels2 = ax2.get_legend_handles_labels()
     ax.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=9, frameon=False)
 
-    _title(fig, f"{ticker} — Revenue & Margin Trends")
     code = (currency or "USD").strip().upper()
+    title_text = f"{ticker} — Revenue & Margin Trends ({periods[0]}\u2013{periods[-1]})"
+    caption = f"Revenue in billions {code}. Margins as percentage of revenue."
+    _title(fig, title_text)
     return ReportVisual(
         visual_type="svg",
-        title=f"{ticker} — Revenue & Margin Trends",
-        content=_to_svg(fig),
+        title=title_text,
+        content=_to_svg(fig, desc=caption),
         ties_to="Financial trajectory assessment (Step 2)",
-        caption=f"Revenue in billions {code}. Margins as percentage of revenue.",
+        caption=caption,
         interactive={
             "type": "financial_trends",
             "ticker": ticker,
@@ -244,13 +288,14 @@ def svg_scenario_valuation(
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
+    caption = "Assumption-driven illustrations; not a price target."
     _title(fig, "Scenario-Based Valuation Range")
     return ReportVisual(
         visual_type="svg",
         title="Scenario-Based Valuation Range",
-        content=_to_svg(fig),
+        content=_to_svg(fig, desc=caption),
         ties_to="Scenario-based valuation assessment (Step 6)",
-        caption="Assumption-driven illustrations; not a price target.",
+        caption=caption,
         interactive={
             "type": "scenario",
             "currency": (currency or "USD"),
@@ -289,13 +334,14 @@ def svg_peer_comparison(
     ax.set_ylim(0, max([v for v in gm + om + roe if v == v]) * 1.25 or 1)
     ax.legend(loc="upper right", fontsize=9, frameon=False)
 
+    caption = "Gross/operating margin and ROE versus peers."
     _title(fig, "Peer Comparison — Key Margins & Returns")
     return ReportVisual(
         visual_type="svg",
         title="Peer Comparison — Key Margins & Returns",
-        content=_to_svg(fig),
+        content=_to_svg(fig, desc=caption),
         ties_to="Competitive position assessment (Step 3)",
-        caption="Gross/operating margin and ROE versus peers.",
+        caption=caption,
         interactive={
             "type": "peers",
             "tickers": tickers,
@@ -347,13 +393,14 @@ def svg_risk_heatmap(matrix: Any) -> ReportVisual:
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
+    caption = "Bubble size and color encode severity (probability x impact)."
     _title(fig, "Risk Matrix — Probability vs Impact")
     return ReportVisual(
         visual_type="svg",
         title="Risk Matrix — Probability vs Impact",
-        content=_to_svg(fig),
+        content=_to_svg(fig, desc=caption),
         ties_to="Risk assessment (Step 5)",
-        caption="Bubble size and color encode severity (probability x impact).",
+        caption=caption,
         interactive={
             "type": "risks",
             "risks": [
@@ -412,15 +459,17 @@ def svg_dividend_history(div: Any, currency: str | None = None) -> ReportVisual:
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
-    _title(fig, f"{div.ticker} — Dividend Per Share by Year")
+    title_text = f"{div.ticker} — Dividend Per Share by Year ({years[0]}\u2013{years[-1]})"
+    caption = (
+        "Annual dividends per share (calendar-year sums). The most recent year may be partial."
+    )
+    _title(fig, title_text)
     return ReportVisual(
         visual_type="svg",
-        title=f"{div.ticker} — Dividend Per Share by Year",
-        content=_to_svg(fig),
+        title=title_text,
+        content=_to_svg(fig, desc=caption),
         ties_to="Dividend growth & consistency",
-        caption=(
-            "Annual dividends per share (calendar-year sums). The most recent year may be partial."
-        ),
+        caption=caption,
         interactive={
             "type": "dividends",
             "ticker": div.ticker,
@@ -492,16 +541,17 @@ def svg_thesis_balance(ticker: str, n_favor: int, n_disfavor: int, tilt: str) ->
         style="italic",
         color=C["muted"],
     )
+    caption = (
+        "Count of favoring vs disfavoring factors. Length is a count, not a "
+        "weight \u2014 one strong factor can outweigh several weak ones."
+    )
     _title(fig, f"{ticker} \u2014 Thesis Balance")
     return ReportVisual(
         visual_type="svg",
         title=f"{ticker} \u2014 Thesis Balance",
-        content=_to_svg(fig),
+        content=_to_svg(fig, desc=caption),
         ties_to="Investment thesis evidence balance (Step 7)",
-        caption=(
-            "Count of favoring vs disfavoring factors. Length is a count, not a "
-            "weight \u2014 one strong factor can outweigh several weak ones."
-        ),
+        caption=caption,
         interactive={
             "type": "thesis_balance",
             "favor": n_favor,
@@ -545,15 +595,16 @@ def svg_unit_economics(ticker: str, margins: dict[str, float | None]) -> ReportV
             fontsize=10,
             color=C["text"],
         )
+    caption = (
+        "Latest reported margins \u2014 what the company keeps from each dollar of revenue."
+    )
     _title(fig, f"{ticker} \u2014 Unit Economics (latest margins)")
     return ReportVisual(
         visual_type="svg",
         title=f"{ticker} \u2014 Unit Economics",
-        content=_to_svg(fig),
+        content=_to_svg(fig, desc=caption),
         ties_to="Business model economics (Step 7)",
-        caption=(
-            "Latest reported margins \u2014 what the company keeps from each dollar of revenue."
-        ),
+        caption=caption,
         interactive={
             "type": "unit_economics",
             "margins": {label: value for label, value in items},
