@@ -131,6 +131,5 @@ Disallow: /
 # Sitemap — served as a real static file from the Pages build on both mirror hosts.
 # NOTE: on ra.devinfo.dev Cloudflare serves managed content-signal directives at the
 # edge; this file guarantees a real robots.txt on ra.aimlds.org with identical rules.
-Sitemap: https://ra.devinfo.dev/sitemap.xml
 Sitemap: https://ra.aimlds.org/sitemap.xml
 

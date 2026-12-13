@@ -219,7 +219,7 @@ function compareMarkdown(tickers) {
     "",
     "**Compliance:** This tool ranks and compares numbers; you decide. It makes no buy, sell, or hold recommendation.",
     "",
-    "*Report prepared on https://ra.devinfo.dev — 2026-07-18. Support: https://www.buymeacoffee.com/nrupala*",
+    "*Report prepared on https://ra.aimlds.org — 2026-07-18. Support: https://www.buymeacoffee.com/nrupala*",
   ].join("\n");
 }
 
@@ -292,9 +292,9 @@ test("compare 2 tickers: renders scorecard + per-dimension tables, 3-button tool
   env.context.exportMD();
   const md = await env.lastBlob().text();
   assert.ok(/Scorecard/.test(md) && /Disclaimer/.test(md), "MD export carries report + disclaimer");
-  assert.ok(md.includes("Report prepared on https://ra.devinfo.dev"), "MD footer prepared-on present");
+  assert.ok(md.includes("Report prepared on https://ra.aimlds.org"), "MD footer prepared-on present");
   assert.ok(md.includes("buymeacoffee.com/nrupalakolt"), "MD footer Buy Me a Coffee present");
-  assert.strictEqual(occurrences(md, "Report prepared on https://ra.devinfo.dev"), 1, "prepared-on appears exactly once (server trailer stripped)");
+  assert.strictEqual(occurrences(md, "Report prepared on https://ra.aimlds.org"), 1, "prepared-on appears exactly once (server trailer stripped)");
   assert.ok(!/undefined/.test(md), "no undefined in MD export");
 
   // HTML export (self-contained)
@@ -305,7 +305,7 @@ test("compare 2 tickers: renders scorecard + per-dimension tables, 3-button tool
   assert.ok(!/href="\/style\.css"/.test(html), "HTML export does not link external /style.css");
   assert.ok(/Scorecard/.test(html) && /<table/.test(html), "HTML export carries scorecard + tables");
   assert.ok(/Disclaimer/.test(html), "HTML export carries disclaimer");
-  assert.ok(html.includes("Report prepared on") && html.includes("ra.devinfo.dev"), "HTML footer prepared-on present");
+  assert.ok(html.includes("Report prepared on") && html.includes("ra.aimlds.org"), "HTML footer prepared-on present");
   assert.ok(html.includes("buymeacoffee.com/nrupalakolt"), "HTML footer Buy Me a Coffee present");
   assert.ok(!/undefined/.test(html), "no undefined in HTML export");
 });
@@ -390,7 +390,7 @@ test("regression: single-ticker /api/research still renders + exports", async ()
   env.context.exportMD();
   const md = await env.lastBlob().text();
   assert.ok(/Apple/.test(md), "single-ticker MD export has content");
-  assert.ok(md.includes("Report prepared on https://ra.devinfo.dev"), "single-ticker MD footer intact");
+  assert.ok(md.includes("Report prepared on https://ra.aimlds.org"), "single-ticker MD footer intact");
 });
 
 // --- A.3b: company-name / symbol resolve helpers ---

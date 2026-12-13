@@ -9,8 +9,8 @@ equities and ETFs.
 
 ## Surfaces
 
-- Web app (same build, two mirror hosts): https://ra.devinfo.dev/ and https://ra.aimlds.org/
-- Help & user guide: https://ra.devinfo.dev/help
+- Web app: https://ra.aimlds.org/
+- Help & user guide: https://ra.aimlds.org/help
 - Source code (AGPL-3.0; commercial licenses available): https://github.com/nrupala/research-analyst
 - API: POST /api/research, /api/compare, /api/resolve, /api/disclaimer — response
   formats json, xml, markdown, html, ts via ?format= or Accept header;

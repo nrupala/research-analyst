@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://ra.devinfo.dev/</loc>
+    <loc>https://ra.aimlds.org/</loc>
     <lastmod>2026-09-26</lastmod>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://ra.devinfo.dev/help</loc>
+    <loc>https://ra.aimlds.org/help</loc>
     <lastmod>2026-09-26</lastmod>
     <changefreq>monthly</changefreq>
   </url>
@@ -21,12 +21,12 @@
     <changefreq>monthly</changefreq>
   </url>
   <url>
-    <loc>https://ra.devinfo.dev/pricing</loc>
+    <loc>https://ra.aimlds.org/pricing</loc>
     <lastmod>2026-10-21</lastmod>
     <changefreq>monthly</changefreq>
   </url>
   <url>
-    <loc>https://ra.devinfo.dev/terms</loc>
+    <loc>https://ra.aimlds.org/terms</loc>
     <lastmod>2026-10-21</lastmod>
     <changefreq>monthly</changefreq>
   </url>
