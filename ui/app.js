@@ -87,7 +87,7 @@ if(dom.contactForm)dom.contactForm.addEventListener("submit",function(e){
     var email=document.getElementById("contact-email").value.trim();
     var msg=document.getElementById("contact-message").value.trim();
     if(!name||!email||!msg)return;
-    var subject=encodeURIComponent("ra.devinfo.dev contact from "+name);
+    var subject=encodeURIComponent("ra.aimlds.org contact from "+name);
     var body=encodeURIComponent("From: "+name+" <"+email+">\n\n"+msg);
     window.location.href="mailto:nrupalakolkar@gmail.com?subject="+subject+"&body="+body;
 });
@@ -1012,7 +1012,7 @@ document.addEventListener("click", function(e){
 
 // ---- v0.2.0 export: MD / HTML / PDF (client-side, no server) ----
 var BMC_URL="https://buymeacoffee.com/nrupalakolt";
-var PREPARED_URL="https://ra.devinfo.dev";
+var PREPARED_URL="https://ra.aimlds.org";
 
 /** Return today's date in long US form for export footers, falling back to ISO format. */
 function reportDateStr(){
