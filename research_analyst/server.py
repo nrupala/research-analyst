@@ -620,16 +620,25 @@ def create_app(
         )
         return response
 
-    def _require_api_key(request: Request) -> None:
-        """Gate for the metered endpoints (research, resolve, compare, quant).
+    def _key_system_configured() -> bool:
+        """True when this deployment is configured with a key system:
+        legacy paid keys (RA_BILLING_PAID_KEYS) or a KeyStore file
+        (RA_BILLING_API_KEYS_FILE). The hosted deployment always is; a
+        bare local run is not, and keeps the local posture."""
+        return bool(settings.billing.paid_keys or settings.billing.api_keys_file)
 
-        These endpoints serve the free public UI, which carries no key, so
-        they arm ONLY in legacy paid-keys mode (RA_BILLING_PAID_KEYS set):
-        a valid X-RA-Key is then required — a legacy paid key, or a KeyStore
-        key carrying the `ra.pro` entitlement (`twf.pro` unlocks it via the
-        bundle map). A KeyStore file on its own arms only
-        /api/usage; configuring the store must never lock the free public surfaces (release-gate
-        finding H2, 2026-10-15). Raises 401 otherwise.
+    def _require_api_key(request: Request) -> None:
+        """Legacy paid-keys overlay for the metered endpoints.
+
+        Arms ONLY in legacy paid-keys mode (RA_BILLING_PAID_KEYS set):
+        a valid X-RA-Key is then required — a legacy paid key, or a
+        KeyStore key carrying the `ra.pro` entitlement (`twf.pro`
+        unlocks it via the bundle map). Raises 401 otherwise.
+
+        The keyless closure itself (Director's ruling, 2026-12-14:
+        keys everywhere) lives in _api_access_gate, which rejects a
+        keyless call whenever a key system is configured. This overlay
+        keeps its legacy arming semantics unchanged.
         """
         paid_keys = settings.billing.paid_keys
         if not paid_keys:
@@ -648,9 +657,13 @@ def create_app(
     def _api_access_gate(request: Request) -> None:
         """Keyed lane for the analysis API (Stream B / F1.2).
 
-        No X-RA-Key header -> the free public lane, untouched (the UI
-        carries no key). A legacy paid key passes as before. A presented
-        KeyStore key governs by its own entitlements:
+        No X-RA-Key header -> 401 whenever a key system is configured
+        (Director's ruling, 2026-12-14: keys everywhere — a trial is a
+        key with an allowance, never a keyless tier). A keyless call is
+        admitted only when no key system is configured at all: a bare
+        local run has nothing to verify a key against, and the ruling
+        binds the hosted surfaces. A legacy paid key passes as before.
+        A presented KeyStore key governs by its own entitlements:
 
         - invalid or revoked key -> 401
         - valid key without `api.access` -> 403 (app tiers are app-only)
@@ -661,6 +674,11 @@ def create_app(
         """
         provided = request.headers.get("x-ra-key", "")
         if not provided:
+            if _key_system_configured():
+                raise HTTPException(
+                    status_code=401,
+                    detail="Provide a valid X-RA-Key header to use this endpoint.",
+                )
             return
         if provided in settings.billing.paid_keys:
             return
@@ -1885,12 +1903,12 @@ def create_app(
         (settings.billing.paid_keys — no record exists for those).
         Raises HTTPException with the keyed lane's statuses.
 
-        Posture: /mcp is an API-only surface (no public UI lane), so
-        when a key store is configured a valid key is REQUIRED —
-        unlike the public REST endpoints, which stay open for the
-        keyless UI. With no key store configured, _require_api_key's
-        activation semantics apply unchanged (the gate arms only in
-        legacy paid-keys mode), so local development matches REST.
+        Posture: /mcp is an API-only surface, so when a key store is
+        configured a valid key is REQUIRED. Since the Director's
+        2026-12-14 ruling (keys everywhere), the gated REST endpoints
+        close keyless too whenever a key system is configured; with
+        nothing configured anywhere, both surfaces keep the local
+        posture, so local development matches REST.
         """
         raw = request.headers.get("x-ra-key", "")
         if not raw:
@@ -1905,7 +1923,7 @@ def create_app(
                 raise HTTPException(
                     status_code=401, detail="The API key provided is not valid."
                 )
-            if settings.billing.paid_keys:
+            if _key_system_configured():
                 raise HTTPException(
                     status_code=401,
                     detail="Provide a valid API key to use the MCP endpoint.",
