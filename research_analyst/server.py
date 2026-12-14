@@ -286,8 +286,15 @@ class _IPRateLimiter:
 
 # Per-key rate caps for the keyed analysis-API lane (Stream B / F1.2),
 # from the adopted flavors: same tools every tier, volume is the
-# difference. Keys with api.access but no plan get the Pro cap.
-_PLAN_RATE_CAPS_PER_MIN: dict[str, int] = {"api_pro": 60, "api_team": 300}
+# difference. Keys with api.access but no plan get the Pro cap. The
+# "unlimited" plan (Director-issued keys, 2026-12-14) maps to None:
+# no per-minute cap — the same None-means-no-limit convention as
+# monthly_call_allowance on the key record.
+_PLAN_RATE_CAPS_PER_MIN: dict[str, int | None] = {
+    "api_pro": 60,
+    "api_team": 300,
+    "unlimited": None,
+}
 _DEFAULT_KEY_RATE_CAP_PER_MIN = 60
 
 
@@ -695,7 +702,9 @@ def create_app(
         cap = _PLAN_RATE_CAPS_PER_MIN.get(
             record.plan or "", _DEFAULT_KEY_RATE_CAP_PER_MIN
         )
-        if not request.app.state.key_rate_limiter.allow(record.key_id, cap):
+        if cap is not None and not request.app.state.key_rate_limiter.allow(
+            record.key_id, cap
+        ):
             raise HTTPException(
                 status_code=429,
                 detail="Rate limit exceeded for this API key. Slow down and retry.",
@@ -1959,7 +1968,9 @@ def create_app(
         cap = _PLAN_RATE_CAPS_PER_MIN.get(
             record.plan or "", _DEFAULT_KEY_RATE_CAP_PER_MIN
         )
-        if not request.app.state.key_rate_limiter.allow(record.key_id, cap):
+        if cap is not None and not request.app.state.key_rate_limiter.allow(
+            record.key_id, cap
+        ):
             raise HTTPException(
                 status_code=429,
                 detail="Rate limit exceeded for this API key. Slow down and retry.",

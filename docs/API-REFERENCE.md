@@ -248,7 +248,9 @@ The analysis endpoints also serve a keyed lane for API plans. Send
   is a key with a small monthly allowance (Director's ruling,
   2026-12-14).
 - API plans carry a monthly call allowance (API Pro 100,000; API Team
-  1,000,000) and a per-key rate cap (60/min Pro, 300/min Team). Served
+  1,000,000) and a per-key rate cap (60/min Pro, 300/min Team).
+  Director-issued keys carry the unlimited plan instead: no per-key
+  rate cap and no monthly allowance. Served
   calls count toward the allowance — a call our pipeline fails is never
   counted. Exceeding either limit returns **429**.
 - `GET /api/usage` with your key returns today's and this month's
