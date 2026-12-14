@@ -116,3 +116,32 @@ def test_checkout_return_panel_is_wired_in_the_app():
     assert 'id="checkout-result"' in r.text
     assert "/api/billing/claim" in r.text
     assert "/pricing.html" in r.text
+
+
+def test_quant_screen_serves_as_its_own_page():
+    """Verify Quant has its own screen (not a corner of the Analyst page): /quant.html and
+    /quant serve the Quant page, which loads its own script and links back to the Analyst."""
+    for path in ("/quant.html", "/quant"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert "text/html" in r.headers["content-type"]
+        assert 'id="quant-form"' in r.text
+        assert 'src="/quant.js"' in r.text
+        assert 'href="/"' in r.text
+
+
+def test_quant_script_serves_and_targets_the_batch_contract():
+    """Verify the Quant script serves as JavaScript, caps a study at 25 tickers, and calls the
+    batch endpoint named in docs/QUANT-BATCH-CONTRACT.md."""
+    r = client.get("/quant.js")
+    assert r.status_code == 200
+    assert "javascript" in r.headers["content-type"]
+    assert "QUANT_MAX_TICKERS = 25" in r.text
+    assert "/api/research/quant/batch" in r.text
+
+
+def test_analyst_page_links_to_quant():
+    """Verify the Analyst front door carries the Analyst | Quant switch."""
+    r = client.get("/")
+    assert r.status_code == 200
+    assert 'href="/quant.html"' in r.text

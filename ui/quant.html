@@ -1,0 +1,199 @@
+<!--
+Copyright (C) 2026 2351485 ALBERTA INC.
+SPDX-License-Identifier: Apache-2.0
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta name="description" content="Research Analyst Quant - study up to 25 tickers at once">
+    <meta property="og:title" content="Quant - Research Analyst">
+    <meta property="og:description" content="Research Analyst Quant - study up to 25 tickers at once">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Research Analyst">
+    <meta property="og:image" content="https://ra.aimlds.org/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Research Analyst — An attempt to provide institutional-grade equity and ETF research">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Quant - Research Analyst">
+    <meta name="twitter:description" content="Research Analyst Quant - study up to 25 tickers at once">
+    <meta name="twitter:image" content="https://ra.aimlds.org/og-image.png">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Research Analyst">
+    <title>Quant - Research Analyst</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareApplication",
+          "name": "Research Analyst",
+          "applicationCategory": "FinanceApplication",
+          "operatingSystem": "Web",
+          "description": "Research Analyst is an attempt to provide institutional-grade equity and ETF research. Enter a ticker and it produces a structured, decision-intelligence report — fundamentals, technicals, macro context, competitor dynamics, and valuation — in the style of a top-tier sell-side or buy-side analyst.",
+          "author": {
+            "@type": "Person",
+            "name": "Nrupal Akolkar",
+            "url": "https://nrupalakolkar.com"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "AIMLDS",
+            "url": "https://aimlds.org"
+          },
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/OnlineOnly"
+          },
+          "softwareVersion": "0.4.0"
+        },
+        {
+          "@type": "Organization",
+          "name": "AIMLDS",
+          "url": "https://aimlds.org"
+        }
+      ]
+    }
+    </script>
+    <script>
+    // Per-host identity: one static build serves ra.devinfo.dev and ra.aimlds.org.
+    // Canonical + og:url are injected per host (self-referencing) so neither
+    // mirror nominates the other until the owner decides the mirror strategy.
+    (function () {
+      var isAIMLDS = /(^|\.)aimlds\.org$/.test(location.hostname);
+      var origin = location.origin;
+      function addLink(rel, href) {
+        var l = document.createElement("link");
+        l.rel = rel;
+        l.href = href;
+        document.head.appendChild(l);
+      }
+      addLink("canonical", origin + "/help");
+      addLink("alternate", isAIMLDS ? "https://ra.devinfo.dev/help" : "https://ra.aimlds.org/help");
+      var ogUrl = document.createElement("meta");
+      ogUrl.setAttribute("property", "og:url");
+      ogUrl.setAttribute("content", origin + "/help");
+      document.head.appendChild(ogUrl);
+      // Brand links follow the serving host: aimlds.org on the aimlds mirror.
+      document.addEventListener("DOMContentLoaded", function () {
+        if (!isAIMLDS) return;
+        document.querySelectorAll('a[href="https://devinfo.dev"]').forEach(function (a) {
+          a.href = "https://aimlds.org";
+          a.textContent = a.textContent.replace(/devinfo\.dev/g, "aimlds.org");
+          var label = a.getAttribute("aria-label");
+          if (label) a.setAttribute("aria-label", label.replace(/devinfo\.dev/g, "aimlds.org"));
+        });
+        document.querySelectorAll('a[href^="mailto:"]').forEach(function (a) {
+          a.setAttribute("href", a.getAttribute("href").replace(/ra\.devinfo\.dev/g, "ra.aimlds.org"));
+        });
+      });
+    })();
+    </script>
+
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .quant-switch { display: inline-flex; gap: var(--sp-1); }
+        .quant-switch a[aria-current="page"] { color: var(--c-primary); border-color: var(--c-primary); }
+        .quant-tickers { width: 100%; min-height: 5.5rem; resize: vertical; }
+        .quant-status { margin: var(--sp-3) 0 0; color: var(--c-text-2); }
+        .quant-status--error { color: var(--c-danger, #dc2626); }
+        .quant-table th, .quant-table td { white-space: nowrap; padding: var(--sp-2) var(--sp-3); text-align: right; }
+        .quant-table th[scope="row"], .quant-table thead th:first-child { text-align: left; }
+        .quant-sort { background: none; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+        .quant-rank { color: var(--c-text-3); font-size: 0.8em; }
+        .quant-name { color: var(--c-text-3); font-weight: 400; font-size: 0.85em; }
+        .quant-row--error td { text-align: left; color: var(--c-text-3); }
+        .quant-form-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+        .quant-form-row .form-group { flex: 1 1 14rem; }
+    </style>
+</head>
+<body>
+    <a href="#main" class="sr-only">Skip to main content</a>
+
+    <header class="header" role="banner">
+        <div class="header__inner">
+            <div class="header__brand">
+                <div class="header__logo" aria-hidden="true"><img src="/icons/icon-96x96.png" alt="" width="40" height="40"></div>
+                <div>
+                    <h1 class="header__title">Research Analyst</h1>
+                    <p class="header__subtitle">Quant &mdash; the step up: many tickers, one study</p>
+                </div>
+            </div>
+            <nav class="header__nav" aria-label="Primary">
+                <div class="theme-toggle" role="group" aria-label="Color theme">
+                    <button type="button" data-mode="dark" aria-pressed="true" title="Dark — the analyst's night desk">Dark</button>
+                    <button type="button" data-mode="bright" aria-pressed="false" title="Bright — the analyst's morning desk">Bright</button>
+                    <button type="button" data-mode="night" aria-pressed="false" title="Night — warm night light">Night</button>
+                </div>
+                <span class="quant-switch" role="group" aria-label="Research Analyst surfaces">
+                    <a href="/" class="btn btn--ghost">Analyst</a>
+                    <a href="/quant.html" class="btn btn--ghost" aria-current="page">Quant</a>
+                </span>
+                <a href="/help.html" class="btn btn--ghost help-link">Help</a>
+                <a href="/pricing.html" class="btn btn--ghost help-link">Pricing</a>
+                <a href="https://aimlds.org" class="btn btn--ghost back-link" aria-label="Back to aimlds.org">&larr; aimlds.org</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main" class="main">
+        <section class="card" aria-labelledby="quant-intro-title">
+            <h2 id="quant-intro-title">Quant: study many companies at once</h2>
+            <p>The Analyst gives you the standard report on one company. Quant is the paid step-up inside the same product: the same engine, run across up to 25 tickers in one study, with each figure ranked across your set. Same account, same key.</p>
+            <p>Missing stays missing: when a company's filings do not carry an input, the figure shows <strong>n/a</strong> and names what was missing. It is never filled with zero and never ranked.</p>
+        </section>
+
+        <section class="card card--form" aria-label="Quant study">
+            <form id="quant-form" autocomplete="off" novalidate>
+                <div class="form-group">
+                    <label for="quant-tickers" class="form-label">Tickers (up to 25 &mdash; commas, spaces or new lines)</label>
+                    <textarea id="quant-tickers" class="form-input quant-tickers" placeholder="AAPL, MSFT, GOOGL, AMZN, META" spellcheck="false"></textarea>
+                </div>
+                <div class="quant-form-row">
+                    <div class="form-group">
+                        <label for="quant-key" class="form-label">Research Analyst API key</label>
+                        <input type="password" id="quant-key" class="form-input" placeholder="ra_..." autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="quant-discount" class="form-label">Discount rate % (optional)</label>
+                        <input type="text" id="quant-discount" class="form-input" inputmode="decimal" placeholder="Engine builds it (WACC)">
+                    </div>
+                    <div class="form-group">
+                        <button type="submit" id="quant-run" class="btn btn--primary">Run study</button>
+                    </div>
+                </div>
+                <p class="form-hint">Your key is kept in this browser tab only and is cleared when you close it. No key yet? See <a href="/pricing.html">Pricing</a>.</p>
+            </form>
+            <p id="quant-status" class="quant-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="quant-results" aria-label="Quant results"></section>
+
+        <p class="seller-strip">Research and education only &mdash; not investment advice. Sold by 2351485 ALBERTA INC. (AIMLDS) &middot; Payments by Stripe &middot; <a href="/pricing.html">Pricing</a> &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy</a> &middot; <a href="mailto:info@aimlds.org">Contact</a></p>
+    </main>
+
+    <script src="/quant.js"></script>
+</body>
+</html>
