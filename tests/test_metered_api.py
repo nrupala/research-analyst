@@ -181,6 +181,28 @@ def test_rate_cap_gets_429(monkeypatch):
     assert "Rate limit" in r.json()["detail"]
 
 
+def test_unlimited_plan_has_no_rate_cap(monkeypatch):
+    """Verify a key on the unlimited plan is never rate-capped: with the
+    Pro cap monkeypatched to 1, a Pro key gets 429 on its second call
+    while an unlimited key is still admitted on its fifth. The per-IP
+    limiter is raised out of the way (the lockout tests' pattern) so
+    only the per-key cap can bite."""
+    monkeypatch.setitem(server_mod._PLAN_RATE_CAPS_PER_MIN, "api_pro", 1)
+    store = KeyStore()
+    _, raw_pro = store.create("api", {API_ACCESS}, plan="api_pro")
+    _, raw_unlimited = store.create("director", {API_ACCESS}, plan="unlimited")
+    app = create_app(
+        orchestrator=_BoomOrchestrator(),
+        key_store=store,
+        rate_limiter=server_mod._IPRateLimiter(rate=1000, burst=1000),
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+    assert _research(client, raw_pro).status_code == 500
+    assert _research(client, raw_pro).status_code == 429
+    for _ in range(5):
+        assert _research(client, raw_unlimited).status_code == 500
+
+
 def test_usage_reports_month_truthfully():
     """Verify /api/usage reports the month truthfully: per-endpoint month counts, total, allowance,
     and remaining, while the legacy day field counts only today."""

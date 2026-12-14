@@ -357,6 +357,18 @@ def test_mcp_rate_cap_gets_429(monkeypatch):
     assert "Rate limit" in r.json()["error"]["message"]
 
 
+def test_mcp_unlimited_plan_has_no_rate_cap(monkeypatch):
+    """Verify an unlimited-plan key is never rate-capped on MCP either:
+    with the Pro cap monkeypatched to 1, an unlimited key's repeated
+    calls keep succeeding."""
+    monkeypatch.setitem(server_mod._PLAN_RATE_CAPS_PER_MIN, "api_pro", 1)
+    store = KeyStore()
+    _, raw = _issue(store, plan="unlimited")
+    client = _client(store=store)
+    for _ in range(3):
+        assert _call(client, "research", {"ticker": "AAA"}, raw=raw).status_code == 200
+
+
 # ---------------------------------------------------------------------------
 # tools/list — the published contract, constitution included
 # ---------------------------------------------------------------------------
