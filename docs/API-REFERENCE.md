@@ -243,7 +243,10 @@ The analysis endpoints also serve a keyed lane for API plans. Send
 `X-RA-Key: <key>` to attribute calls to your key:
 
 - A valid key without `api.access` gets **403**; an invalid or revoked
-  key gets **401**. Keyless calls use the free public lane, unchanged.
+  key gets **401**. On a deployment with a key system configured,
+  keyless calls get **401** too — there is no keyless tier; a trial
+  is a key with a small monthly allowance (Director's ruling,
+  2026-12-14).
 - API plans carry a monthly call allowance (API Pro 100,000; API Team
   1,000,000) and a per-key rate cap (60/min Pro, 300/min Team). Served
   calls count toward the allowance — a call our pipeline fails is never
