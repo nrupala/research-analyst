@@ -143,6 +143,8 @@ limitations under the License.
                     <button type="button" data-mode="bright" aria-pressed="false" title="Bright — the analyst's morning desk">Bright</button>
                     <button type="button" data-mode="night" aria-pressed="false" title="Night — warm night light">Night</button>
                 </div>
+                <a href="/" class="btn btn--ghost" aria-current="page">Analyst</a>
+                <a href="/quant.html" class="btn btn--ghost" title="Quant: the paid step-up — study up to 25 tickers at once">Quant</a>
                 <a href="https://aimlds.org" class="btn btn--ghost back-link" aria-label="Back to aimlds.org">&larr; aimlds.org</a>
                 <button id="btn-about" class="btn btn--ghost" type="button">About</button>
                 <button id="btn-contact" class="btn btn--ghost" type="button">Contact</button>
@@ -436,6 +438,16 @@ limitations under the License.
           });
         });
       }
+    </script>
+    <script>
+    // Prefill from ?ticker= (links from the Quant screen); never auto-runs a report.
+    (function () {
+        try {
+            var t = new URLSearchParams(window.location.search).get("ticker");
+            var el = document.getElementById("ticker");
+            if (t && el && /^[A-Za-z0-9.\-^=]{1,15}$/.test(t)) el.value = t.toUpperCase();
+        } catch (e) {}
+    })();
     </script>
 </body>
 </html>

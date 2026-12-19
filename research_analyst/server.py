@@ -2822,6 +2822,24 @@ def create_app(
             return FileResponse(str(p), media_type="text/html")
         raise HTTPException(status_code=404)
 
+    # Quant screen — the paid step-up inside Research Analyst (one product,
+    # one key): its own page, many tickers at once. Contract for the engine
+    # request it calls: docs/QUANT-BATCH-CONTRACT.md.
+    @app.get("/quant")
+    @app.get("/quant.html")
+    async def serve_quant() -> FileResponse:
+        p = ui_dir / "quant.html"
+        if p.exists():
+            return FileResponse(str(p), media_type="text/html")
+        raise HTTPException(status_code=404)
+
+    @app.get("/quant.js")
+    async def serve_quant_js() -> FileResponse:
+        p = ui_dir / "quant.js"
+        if p.exists():
+            return FileResponse(str(p), media_type="application/javascript")
+        raise HTTPException(status_code=404)
+
     @app.get("/theme.js")
     async def serve_theme_js() -> FileResponse:
         p = ui_dir / "theme.js"
